@@ -1,0 +1,26 @@
+# 构建产物
+target/
+build/
+*.class
+
+# Maven 本地仓库（由 .mvn/maven.config 指到 E:/DeepSeek/cache/maven，若改回项目内则忽略）
+.mvn/repository/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+
+# 日志与运行时
+*.log
+logs/
+.hotspotrc
+
+# 系统
+.DS_Store
+Thumbs.db
