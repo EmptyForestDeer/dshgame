@@ -1,0 +1,932 @@
+/*
+ * 星野守卫 · 游戏数据与规则引擎
+ * 纯 JavaScript，无任何依赖；浏览器与 Node 测试共用。
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.TD = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const WORLD = { width: 960, height: 640, tile: 80, cols: 12, rows: 8 };
+  const STARTING_GOLD = 300;
+  const STARTING_LIVES = 20;
+  const INTERMISSION_TIME = 12;
+  const EARLY_CALL_BONUS_PER_SEC = 2;
+  const SELL_RATE = 0.7;
+  const CHAIN_RANGE = 128;
+  const CHAIN_FALLOFF = 0.72;
+  const MAX_LEVEL = 3;
+  const WAVE_HP_GROWTH = 0.13;
+
+  /* ------------------------------------------------------------------ */
+  /* 路径                                                                */
+  /* ------------------------------------------------------------------ */
+
+  const PATH_POINTS = [
+    { x: -50, y: 120 },
+    { x: 200, y: 120 },
+    { x: 200, y: 440 },
+    { x: 440, y: 440 },
+    { x: 440, y: 200 },
+    { x: 680, y: 200 },
+    { x: 680, y: 520 },
+    { x: 920, y: 520 },
+    { x: 920, y: 280 },
+    { x: 1010, y: 280 }
+  ];
+
+  const PATH_SEGMENTS = [];
+  let PATH_LENGTH = 0;
+  for (let i = 0; i < PATH_POINTS.length - 1; i++) {
+    const a = PATH_POINTS[i];
+    const b = PATH_POINTS[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    PATH_SEGMENTS.push({
+      a, b, dx, dy, length,
+      start: PATH_LENGTH,
+      end: PATH_LENGTH + length,
+      angle: Math.atan2(dy, dx)
+    });
+    PATH_LENGTH += length;
+  }
+
+  /** 返回路径上距起点 d 像素处的位置与朝向。 */
+  function pointAtDistance(d) {
+    if (d <= 0) {
+      return { x: PATH_POINTS[0].x, y: PATH_POINTS[0].y, angle: PATH_SEGMENTS[0].angle };
+    }
+    if (d >= PATH_LENGTH) {
+      const last = PATH_POINTS[PATH_POINTS.length - 1];
+      return { x: last.x, y: last.y, angle: PATH_SEGMENTS[PATH_SEGMENTS.length - 1].angle };
+    }
+    for (const seg of PATH_SEGMENTS) {
+      if (d <= seg.end) {
+        const t = (d - seg.start) / seg.length;
+        return {
+          x: seg.a.x + seg.dx * t,
+          y: seg.a.y + seg.dy * t,
+          angle: seg.angle
+        };
+      }
+    }
+    const last = PATH_POINTS[PATH_POINTS.length - 1];
+    return { x: last.x, y: last.y, angle: 0 };
+  }
+
+  function distanceToSegment(px, py, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 === 0 ? 0 : ((px - a.x) * dx + (py - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+  }
+
+  function distanceToPath(x, y) {
+    let best = Infinity;
+    for (let i = 0; i < PATH_POINTS.length - 1; i++) {
+      const d = distanceToSegment(x, y, PATH_POINTS[i], PATH_POINTS[i + 1]);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 可建造格位（与道路保持足够距离的草地格）                              */
+  /* ------------------------------------------------------------------ */
+
+  const BUILDABLE = [];
+  const BUILDABLE_BY_INDEX = Object.create(null);
+
+  for (let r = 0; r < WORLD.rows; r++) {
+    for (let c = 0; c < WORLD.cols; c++) {
+      const x = c * WORLD.tile + WORLD.tile / 2;
+      const y = r * WORLD.tile + WORLD.tile / 2;
+      if (distanceToPath(x, y) >= 56) {
+        const tile = { index: r * WORLD.cols + c, c, r, x, y };
+        BUILDABLE.push(tile);
+        BUILDABLE_BY_INDEX[tile.index] = tile;
+      }
+    }
+  }
+
+  function tileIndexFromPoint(x, y) {
+    const c = Math.floor(x / WORLD.tile);
+    const r = Math.floor(y / WORLD.tile);
+    if (c < 0 || r < 0 || c >= WORLD.cols || r >= WORLD.rows) return -1;
+    return r * WORLD.cols + c;
+  }
+
+  function isBuildable(tileIndex) {
+    return !!BUILDABLE_BY_INDEX[tileIndex];
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 防御塔                                                              */
+  /* ------------------------------------------------------------------ */
+
+  const TOWERS = {
+    arrow: {
+      id: 'arrow',
+      name: '星矢塔',
+      short: '星矢',
+      title: '高速单体',
+      description: '轻巧而可靠，优先射击跑在最前面的敌人。',
+      cost: 70,
+      color: '#5fe7c1',
+      accent: '#c9fff0',
+      hotkey: '1',
+      upgradeCosts: [60, 110],
+      levels: [
+        { damage: 18, range: 136, cooldown: 0.50, projectileSpeed: 760 },
+        { damage: 30, range: 150, cooldown: 0.43, projectileSpeed: 820 },
+        { damage: 48, range: 166, cooldown: 0.36, projectileSpeed: 900 }
+      ]
+    },
+    frost: {
+      id: 'frost',
+      name: '霜晶塔',
+      short: '霜晶',
+      title: '冰缓控场',
+      description: '冰晶减速命中目标；升到高阶后还能冻结周围敌人。',
+      cost: 90,
+      color: '#67d7ff',
+      accent: '#d5f8ff',
+      hotkey: '2',
+      upgradeCosts: [80, 130],
+      levels: [
+        { damage: 10, range: 120, cooldown: 0.85, projectileSpeed: 560, slow: 0.30, slowDuration: 1.8, splash: 0 },
+        { damage: 16, range: 132, cooldown: 0.80, projectileSpeed: 600, slow: 0.35, slowDuration: 2.2, splash: 46 },
+        { damage: 26, range: 146, cooldown: 0.72, projectileSpeed: 660, slow: 0.45, slowDuration: 2.6, splash: 66 }
+      ]
+    },
+    cannon: {
+      id: 'cannon',
+      name: '烈焰炮',
+      short: '烈焰',
+      title: '范围爆破',
+      description: '炮弹落地后爆炸，对聚集的敌群造成溅射伤害。',
+      cost: 120,
+      color: '#ff9d5c',
+      accent: '#ffe0b8',
+      hotkey: '3',
+      upgradeCosts: [100, 160],
+      levels: [
+        { damage: 46, range: 148, cooldown: 1.8, projectileSpeed: 430, splash: 56 },
+        { damage: 76, range: 160, cooldown: 1.7, projectileSpeed: 460, splash: 68 },
+        { damage: 118, range: 176, cooldown: 1.55, projectileSpeed: 500, splash: 82 }
+      ]
+    },
+    tesla: {
+      id: 'tesla',
+      name: '雷链塔',
+      short: '雷链',
+      title: '连锁闪电',
+      description: '闪电在敌人之间跳跃，适合收割成群的蚀影。',
+      cost: 150,
+      color: '#b495ff',
+      accent: '#efe4ff',
+      hotkey: '4',
+      upgradeCosts: [130, 200],
+      levels: [
+        { damage: 30, range: 128, cooldown: 1.05, chains: 3 },
+        { damage: 46, range: 140, cooldown: 0.95, chains: 4 },
+        { damage: 68, range: 154, cooldown: 0.85, chains: 5 }
+      ]
+    }
+  };
+
+  const TOWER_ORDER = ['arrow', 'frost', 'cannon', 'tesla'];
+
+  function getTowerStats(typeId, level) {
+    const def = TOWERS[typeId];
+    if (!def) return null;
+    return def.levels[Math.max(1, Math.min(MAX_LEVEL, level)) - 1];
+  }
+
+  function getUpgradeCost(typeId, level) {
+    const def = TOWERS[typeId];
+    if (!def || level >= MAX_LEVEL) return null;
+    return def.upgradeCosts[level - 1];
+  }
+
+  function getTowerInvested(typeId, level) {
+    const def = TOWERS[typeId];
+    if (!def) return 0;
+    let total = def.cost;
+    for (let i = 0; i < level - 1; i++) total += def.upgradeCosts[i];
+    return total;
+  }
+
+  function getSellValue(typeId, level) {
+    return Math.floor(getTowerInvested(typeId, level) * SELL_RATE);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 敌人                                                                */
+  /* ------------------------------------------------------------------ */
+
+  const ENEMIES = {
+    wisp: {
+      id: 'wisp', name: '蚀影', description: '成群结队的游荡者',
+      hp: 62, speed: 52, reward: 9, life: 1, radius: 13, armor: 0, color: '#b083ff'
+    },
+    runner: {
+      id: 'runner', name: '疾影', description: '速度极快的突袭者',
+      hp: 40, speed: 96, reward: 7, life: 1, radius: 11, armor: 0, color: '#ff8a8a'
+    },
+    brute: {
+      id: 'brute', name: '岩傀', description: '皮糙肉厚的重装敌人',
+      hp: 260, speed: 34, reward: 22, life: 2, radius: 22, armor: 2, color: '#c8a16e'
+    },
+    shield: {
+      id: 'shield', name: '晶卫', description: '晶甲护身，减免每次伤害',
+      hp: 145, speed: 46, reward: 16, life: 2, radius: 17, armor: 5, color: '#5bd7ff'
+    },
+    boss: {
+      id: 'boss', name: '渊主', description: '终焉之夜的统领',
+      hp: 1450, speed: 27, reward: 160, life: 10, radius: 30, armor: 4, color: '#ff5c76', boss: true
+    }
+  };
+
+  const ENEMY_ORDER = ['wisp', 'runner', 'brute', 'shield', 'boss'];
+
+  /* ------------------------------------------------------------------ */
+  /* 波次                                                                */
+  /* ------------------------------------------------------------------ */
+
+  const WAVES = [
+    {
+      name: '暮色试探',
+      groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
+    },
+    {
+      name: '疾影初现',
+      groups: [
+        { type: 'wisp', count: 8, interval: 0.70, delay: 0.2 },
+        { type: 'runner', count: 5, interval: 0.55, delay: 5.5 }
+      ]
+    },
+    {
+      name: '双生潮汐',
+      groups: [
+        { type: 'runner', count: 10, interval: 0.42, delay: 0.3 },
+        { type: 'wisp', count: 8, interval: 0.70, delay: 4.2 }
+      ]
+    },
+    {
+      name: '岩傀初醒',
+      groups: [
+        { type: 'brute', count: 2, interval: 3.0, delay: 0.5 },
+        { type: 'wisp', count: 12, interval: 0.48, delay: 1.6 }
+      ]
+    },
+    {
+      name: '霜晶卫队',
+      groups: [
+        { type: 'runner', count: 12, interval: 0.34, delay: 0.2 },
+        { type: 'shield', count: 4, interval: 1.3, delay: 2.8 },
+        { type: 'wisp', count: 8, interval: 0.55, delay: 6.5 }
+      ]
+    },
+    {
+      name: '铁壁推进',
+      groups: [
+        { type: 'brute', count: 3, interval: 2.2, delay: 0.3 },
+        { type: 'shield', count: 5, interval: 1.1, delay: 2.0 },
+        { type: 'runner', count: 8, interval: 0.40, delay: 7.5 }
+      ]
+    },
+    {
+      name: '群影狂潮',
+      groups: [
+        { type: 'shield', count: 6, interval: 0.95, delay: 0.3 },
+        { type: 'wisp', count: 14, interval: 0.40, delay: 1.8 },
+        { type: 'runner', count: 10, interval: 0.33, delay: 6.4 }
+      ]
+    },
+    {
+      name: '岩甲交错',
+      groups: [
+        { type: 'brute', count: 4, interval: 1.9, delay: 0.3 },
+        { type: 'runner', count: 12, interval: 0.32, delay: 3.4 },
+        { type: 'shield', count: 6, interval: 0.90, delay: 6.0 }
+      ]
+    },
+    {
+      name: '星潮压境',
+      groups: [
+        { type: 'shield', count: 8, interval: 0.80, delay: 0.3 },
+        { type: 'brute', count: 4, interval: 1.8, delay: 2.2 },
+        { type: 'wisp', count: 16, interval: 0.32, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '暗潮汹涌',
+      groups: [
+        { type: 'brute', count: 6, interval: 1.6, delay: 0.3 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 2.5 },
+        { type: 'shield', count: 8, interval: 0.80, delay: 5.0 },
+        { type: 'wisp', count: 16, interval: 0.34, delay: 9.0 }
+      ]
+    },
+    {
+      name: '终焉前夜',
+      groups: [
+        { type: 'shield', count: 10, interval: 0.72, delay: 0.3 },
+        { type: 'brute', count: 6, interval: 1.5, delay: 2.2 },
+        { type: 'runner', count: 16, interval: 0.25, delay: 4.4 },
+        { type: 'wisp', count: 20, interval: 0.30, delay: 7.6 }
+      ]
+    },
+    {
+      name: '终焉之夜',
+      groups: [
+        { type: 'boss', count: 1, interval: 1, delay: 0.5 },
+        { type: 'brute', count: 4, interval: 2.4, delay: 2.9 },
+        { type: 'shield', count: 6, interval: 1.1, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.32, delay: 7.0 },
+        { type: 'wisp', count: 16, interval: 0.40, delay: 9.0 }
+      ]
+    }
+  ];
+
+  function getWaveHpMul(waveIndex) {
+    return 1 + Math.max(0, waveIndex) * WAVE_HP_GROWTH;
+  }
+
+  function getWaveEvents(waveIndex) {
+    const wave = WAVES[waveIndex];
+    if (!wave) return [];
+    const mul = getWaveHpMul(waveIndex);
+    const events = [];
+    for (const group of wave.groups) {
+      const def = ENEMIES[group.type];
+      for (let i = 0; i < group.count; i++) {
+        const hpFactor = group.hpFactor || 1;
+        events.push({
+          time: group.delay + i * group.interval,
+          type: group.type,
+          hp: Math.round(def.hp * mul * hpFactor)
+        });
+      }
+    }
+    events.sort((a, b) => a.time - b.time);
+    return events;
+  }
+
+  function getWavePreview(waveIndex) {
+    const wave = WAVES[waveIndex];
+    if (!wave) return [];
+    const counts = new Map();
+    for (const group of wave.groups) {
+      counts.set(group.type, (counts.get(group.type) || 0) + group.count);
+    }
+    return Array.from(counts, ([type, count]) => ({ type, count }));
+  }
+
+  function getWaveTotal(waveIndex) {
+    const wave = WAVES[waveIndex];
+    if (!wave) return 0;
+    return wave.groups.reduce((sum, g) => sum + g.count, 0);
+  }
+
+  function getClearBonus(waveIndex) {
+    return 24 + waveIndex * 6;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 小工具                                                              */
+  /* ------------------------------------------------------------------ */
+
+  function angleDelta(from, to) {
+    let d = (to - from) % TAU;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return d;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 规则引擎                                                            */
+  /* ------------------------------------------------------------------ */
+
+  class Engine {
+    constructor() {
+      this.reset();
+    }
+
+    reset() {
+      this.gold = STARTING_GOLD;
+      this.lives = STARTING_LIVES;
+      this.score = 0;
+      this.waveIndex = 0;
+      this.wavesCleared = 0;
+      this.phase = 'prep';
+      this.waveTime = 0;
+      this.spawnCursor = 0;
+      this.spawnEvents = [];
+      this.intermissionLeft = 0;
+      this.intermissionTotal = INTERMISSION_TIME;
+      this.enemies = [];
+      this.towers = [];
+      this.projectiles = [];
+      this.lightnings = [];
+      this.time = 0;
+      this.totalKills = 0;
+      this.leaked = 0;
+      this.nextTowerId = 1;
+      this.nextEnemyId = 1;
+      this.nextProjectileId = 1;
+      this.events = [];
+      this.lastClearBonus = 0;
+      this.bossKills = 0;
+    }
+
+    emit(type, data) {
+      this.events.push(Object.assign({ type }, data || {}));
+    }
+
+    drainEvents() {
+      return this.events.splice(0);
+    }
+
+    /* ---------- 玩家操作 ---------- */
+
+    getEarlyBonus() {
+      if (this.phase !== 'intermission') return 0;
+      return Math.ceil(Math.max(0, this.intermissionLeft)) * EARLY_CALL_BONUS_PER_SEC;
+    }
+
+    startWave() {
+      if (this.phase !== 'prep' && this.phase !== 'intermission') {
+        return { ok: false, reason: 'phase' };
+      }
+      let bonus = 0;
+      if (this.phase === 'intermission') {
+        bonus = this.getEarlyBonus();
+        this.gold += bonus;
+      }
+      return this.beginWave(bonus);
+    }
+
+    beginWave(bonus) {
+      const index = this.waveIndex;
+      this.phase = 'wave';
+      this.waveTime = 0;
+      this.spawnCursor = 0;
+      this.spawnEvents = getWaveEvents(index);
+      this.intermissionLeft = 0;
+      this.emit('waveStart', { index, bonus: bonus || 0 });
+      return { ok: true, index, bonus: bonus || 0 };
+    }
+
+    towerAtTile(tileIndex) {
+      for (const tower of this.towers) {
+        if (tower.tileIndex === tileIndex) return tower;
+      }
+      return null;
+    }
+
+    towerAtPoint(x, y, radius) {
+      const r = radius == null ? 30 : radius;
+      for (const tower of this.towers) {
+        if (Math.hypot(tower.x - x, tower.y - y) <= r) return tower;
+      }
+      return null;
+    }
+
+    towerById(id) {
+      return this.towers.find(t => t.id === id) || null;
+    }
+
+    buildTower(typeId, tileIndex) {
+      const def = TOWERS[typeId];
+      if (!def) return { ok: false, reason: 'invalid' };
+      if (this.phase === 'victory' || this.phase === 'defeat') {
+        this.emit('deny', { reason: 'ended' });
+        return { ok: false, reason: 'ended' };
+      }
+      const tile = BUILDABLE_BY_INDEX[tileIndex];
+      if (!tile) {
+        this.emit('deny', { reason: 'invalid' });
+        return { ok: false, reason: 'invalid' };
+      }
+      if (this.towerAtTile(tileIndex)) {
+        this.emit('deny', { reason: 'occupied' });
+        return { ok: false, reason: 'occupied' };
+      }
+      if (this.gold < def.cost) {
+        this.emit('deny', { reason: 'gold', towerType: typeId });
+        return { ok: false, reason: 'gold' };
+      }
+      this.gold -= def.cost;
+      const tower = {
+        id: this.nextTowerId++,
+        type: typeId,
+        level: 1,
+        tileIndex,
+        c: tile.c,
+        r: tile.r,
+        x: tile.x,
+        y: tile.y,
+        cooldown: 0,
+        angle: -Math.PI / 2,
+        invested: def.cost
+      };
+      this.towers.push(tower);
+      this.emit('build', {
+        towerId: tower.id, towerType: typeId, x: tower.x, y: tower.y, cost: def.cost
+      });
+      return { ok: true, tower };
+    }
+
+    upgradeTower(towerId) {
+      const tower = this.towerById(towerId);
+      if (!tower) return { ok: false, reason: 'missing' };
+      if (this.phase === 'victory' || this.phase === 'defeat') {
+        this.emit('deny', { reason: 'ended' });
+        return { ok: false, reason: 'ended' };
+      }
+      if (tower.level >= MAX_LEVEL) {
+        this.emit('deny', { reason: 'maxLevel' });
+        return { ok: false, reason: 'maxLevel' };
+      }
+      const cost = getUpgradeCost(tower.type, tower.level);
+      if (this.gold < cost) {
+        this.emit('deny', { reason: 'gold', towerType: tower.type });
+        return { ok: false, reason: 'gold' };
+      }
+      this.gold -= cost;
+      tower.level += 1;
+      tower.invested += cost;
+      this.emit('upgrade', {
+        towerId: tower.id, towerType: tower.type, level: tower.level,
+        x: tower.x, y: tower.y, cost
+      });
+      return { ok: true, tower, cost };
+    }
+
+    sellTower(towerId) {
+      const index = this.towers.findIndex(t => t.id === towerId);
+      if (index === -1) return { ok: false, reason: 'missing' };
+      if (this.phase === 'victory' || this.phase === 'defeat') {
+        this.emit('deny', { reason: 'ended' });
+        return { ok: false, reason: 'ended' };
+      }
+      const tower = this.towers[index];
+      const refund = Math.floor(tower.invested * SELL_RATE);
+      this.towers.splice(index, 1);
+      this.gold += refund;
+      this.emit('sell', {
+        towerId: tower.id, towerType: tower.type, x: tower.x, y: tower.y, refund
+      });
+      return { ok: true, refund, tower };
+    }
+
+    /* ---------- 主循环 ---------- */
+
+    tick(dt) {
+      if (!(dt > 0)) return;
+      if (this.phase === 'victory' || this.phase === 'defeat') return;
+
+      this.time += dt;
+
+      for (const lightning of this.lightnings) lightning.life -= dt;
+      this.lightnings = this.lightnings.filter(l => l.life > 0);
+
+      if (this.phase === 'intermission') {
+        this.intermissionLeft -= dt;
+        if (this.intermissionLeft <= 0) {
+          this.beginWave(0);
+        }
+      }
+
+      if (this.phase === 'wave') {
+        this.waveTime += dt;
+        while (
+          this.spawnCursor < this.spawnEvents.length &&
+          this.spawnEvents[this.spawnCursor].time <= this.waveTime
+        ) {
+          this.spawnEnemy(this.spawnEvents[this.spawnCursor]);
+          this.spawnCursor++;
+        }
+      }
+
+      this.updateEnemies(dt);
+
+      if (this.phase === 'defeat') {
+        this.enemies = this.enemies.filter(e => e.alive);
+        return;
+      }
+
+      this.updateTowers(dt);
+      this.updateProjectiles(dt);
+      this.enemies = this.enemies.filter(e => e.alive);
+      this.finalizeWave();
+    }
+
+    spawnEnemy(event) {
+      const def = ENEMIES[event.type];
+      if (!def) return;
+      const start = pointAtDistance(0);
+      const enemy = {
+        id: this.nextEnemyId++,
+        type: event.type,
+        hp: event.hp,
+        maxHp: event.hp,
+        speed: def.speed,
+        reward: def.reward,
+        life: def.life,
+        radius: def.radius,
+        armor: def.armor,
+        boss: !!def.boss,
+        dist: 0,
+        x: start.x,
+        y: start.y,
+        angle: start.angle,
+        slowPct: 0,
+        slowUntil: 0,
+        flash: 0,
+        alive: true,
+        leaked: false
+      };
+      this.enemies.push(enemy);
+      this.emit('spawn', { enemyId: enemy.id, enemyType: enemy.type, x: enemy.x, y: enemy.y });
+    }
+
+    updateEnemies(dt) {
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        if (enemy.flash > 0) enemy.flash = Math.max(0, enemy.flash - dt);
+        if (enemy.slowUntil > 0 && this.time >= enemy.slowUntil) {
+          enemy.slowPct = 0;
+          enemy.slowUntil = 0;
+        }
+        const slow = this.time < enemy.slowUntil ? enemy.slowPct : 0;
+        enemy.dist += enemy.speed * (1 - slow) * dt;
+        if (enemy.dist >= PATH_LENGTH) {
+          this.leakEnemy(enemy);
+          continue;
+        }
+        const p = pointAtDistance(enemy.dist);
+        const ahead = pointAtDistance(Math.min(PATH_LENGTH, enemy.dist + 3));
+        enemy.x = p.x;
+        enemy.y = p.y;
+        enemy.angle = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+      }
+    }
+
+    leakEnemy(enemy) {
+      if (!enemy.alive) return;
+      enemy.alive = false;
+      enemy.leaked = true;
+      this.leaked += 1;
+      this.lives = Math.max(0, this.lives - enemy.life);
+      this.emit('leak', {
+        enemyId: enemy.id, enemyType: enemy.type, x: enemy.x, y: enemy.y,
+        livesLost: enemy.life, lives: this.lives
+      });
+      if (this.lives <= 0 && this.phase !== 'defeat') {
+        this.phase = 'defeat';
+        this.emit('defeat', {
+          score: this.score, wavesCleared: this.wavesCleared,
+          totalKills: this.totalKills, leaked: this.leaked
+        });
+      }
+    }
+
+    pickTarget(tower, stats) {
+      let best = null;
+      let bestScore = -Infinity;
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        const d = Math.hypot(enemy.x - tower.x, enemy.y - tower.y);
+        if (d > stats.range + enemy.radius * 0.4) continue;
+        let score = enemy.dist;
+        // 霜晶塔更愿意先冻住还没被减速的敌人
+        if (tower.type === 'frost' && this.time < enemy.slowUntil) score -= 600;
+        if (score > bestScore) {
+          bestScore = score;
+          best = enemy;
+        }
+      }
+      return best;
+    }
+
+    updateTowers(dt) {
+      for (const tower of this.towers) {
+        if (tower.cooldown > 0) tower.cooldown = Math.max(0, tower.cooldown - dt);
+        const stats = TOWERS[tower.type].levels[tower.level - 1];
+        const target = this.pickTarget(tower, stats);
+        if (!target) continue;
+        const want = Math.atan2(target.y - tower.y, target.x - tower.x);
+        tower.angle += angleDelta(tower.angle, want) * Math.min(1, dt * 16);
+        if (tower.cooldown <= 0) {
+          tower.cooldown = stats.cooldown;
+          this.fireTower(tower, stats, target);
+        }
+      }
+    }
+
+    fireTower(tower, stats, target) {
+      this.emit('shoot', {
+        towerId: tower.id, towerType: tower.type, x: tower.x, y: tower.y
+      });
+      if (tower.type === 'tesla') {
+        this.fireTesla(tower, stats, target);
+        return;
+      }
+      const angle = Math.atan2(target.y - tower.y, target.x - tower.x);
+      this.projectiles.push({
+        id: this.nextProjectileId++,
+        type: tower.type,
+        towerId: tower.id,
+        x: tower.x + Math.cos(angle) * 22,
+        y: tower.y + Math.sin(angle) * 22,
+        target,
+        speed: stats.projectileSpeed,
+        damage: stats.damage,
+        splash: stats.splash || 0,
+        slow: stats.slow || 0,
+        slowDuration: stats.slowDuration || 0,
+        angle,
+        age: 0,
+        dead: false
+      });
+    }
+
+    updateProjectiles(dt) {
+      for (const p of this.projectiles) {
+        if (p.dead) continue;
+        p.age += dt;
+        const target = p.target;
+        if (!target || !target.alive) {
+          if (p.splash > 0) {
+            this.explodeProjectile(p, target ? { x: target.x, y: target.y } : { x: p.x, y: p.y });
+          }
+          p.dead = true;
+          continue;
+        }
+        const dx = target.x - p.x;
+        const dy = target.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        const step = p.speed * dt;
+        p.angle = Math.atan2(dy, dx);
+        if (dist <= step + target.radius * 0.45) {
+          p.x = target.x;
+          p.y = target.y;
+          this.impactProjectile(p, target);
+          p.dead = true;
+          continue;
+        }
+        p.x += (dx / dist) * step;
+        p.y += (dy / dist) * step;
+        if (p.age > 5) p.dead = true;
+      }
+      this.projectiles = this.projectiles.filter(p => !p.dead);
+    }
+
+    impactProjectile(p, target) {
+      if (p.splash > 0) {
+        this.explodeProjectile(p, { x: target.x, y: target.y });
+        return;
+      }
+      this.applyDamage(target, p.damage, { source: p.type });
+      if (p.slow > 0 && target.alive) {
+        this.applySlow(target, p.slow, p.slowDuration);
+      }
+    }
+
+    explodeProjectile(p, center) {
+      this.emit('explosion', {
+        x: center.x, y: center.y, radius: p.splash, source: p.type
+      });
+      for (const enemy of this.enemies) {
+        if (!enemy.alive) continue;
+        const d = Math.hypot(enemy.x - center.x, enemy.y - center.y);
+        if (d > p.splash + enemy.radius * 0.5) continue;
+        const damage = p.damage * (enemy === p.target ? 1 : 0.72);
+        this.applyDamage(enemy, damage, { source: p.type });
+        if (p.slow > 0 && enemy.alive) {
+          this.applySlow(enemy, p.slow, p.slowDuration);
+        }
+      }
+    }
+
+    fireTesla(tower, stats, target) {
+      const points = [{ x: tower.x, y: tower.y - 22 }];
+      const hit = new Set();
+      let current = target;
+      let damage = stats.damage;
+      let hops = 0;
+      while (current && hops < stats.chains) {
+        hit.add(current.id);
+        points.push({ x: current.x, y: current.y });
+        const pos = { x: current.x, y: current.y };
+        this.applyDamage(current, damage, { source: 'tesla' });
+        hops++;
+        if (hops >= stats.chains) break;
+        let next = null;
+        let bestDist = Infinity;
+        for (const enemy of this.enemies) {
+          if (!enemy.alive || hit.has(enemy.id)) continue;
+          const d = Math.hypot(enemy.x - pos.x, enemy.y - pos.y);
+          if (d <= CHAIN_RANGE && d < bestDist) {
+            bestDist = d;
+            next = enemy;
+          }
+        }
+        current = next;
+        damage *= CHAIN_FALLOFF;
+      }
+      this.lightnings.push({ points, life: 0.18, maxLife: 0.18 });
+    }
+
+    applySlow(enemy, pct, duration) {
+      if (!enemy.alive) return;
+      if (this.time >= enemy.slowUntil || pct >= enemy.slowPct) {
+        enemy.slowPct = pct;
+        enemy.slowUntil = this.time + duration;
+      } else {
+        enemy.slowUntil = Math.max(enemy.slowUntil, this.time + duration);
+      }
+    }
+
+    applyDamage(enemy, amount, meta) {
+      if (!enemy.alive) return 0;
+      const damage = Math.max(1, Math.round(amount - (enemy.armor || 0)));
+      enemy.hp -= damage;
+      enemy.flash = 0.1;
+      this.emit('hit', {
+        enemyId: enemy.id, enemyType: enemy.type, x: enemy.x, y: enemy.y,
+        radius: enemy.radius, damage, source: (meta && meta.source) || 'unknown',
+        hp: enemy.hp, maxHp: enemy.maxHp
+      });
+      if (enemy.hp <= 0) {
+        this.killEnemy(enemy, meta);
+      }
+      return damage;
+    }
+
+    killEnemy(enemy, meta) {
+      if (!enemy.alive) return;
+      enemy.alive = false;
+      this.gold += enemy.reward;
+      this.score += enemy.reward;
+      this.totalKills += 1;
+      if (enemy.boss) this.bossKills += 1;
+      this.emit('kill', {
+        enemyId: enemy.id, enemyType: enemy.type, x: enemy.x, y: enemy.y,
+        radius: enemy.radius, reward: enemy.reward, boss: !!enemy.boss,
+        source: (meta && meta.source) || 'unknown'
+      });
+    }
+
+    finalizeWave() {
+      if (this.phase !== 'wave') return;
+      if (this.spawnCursor < this.spawnEvents.length) return;
+      if (this.enemies.some(e => e.alive)) return;
+
+      const index = this.waveIndex;
+      const bonus = getClearBonus(index);
+      this.lastClearBonus = bonus;
+      this.gold += bonus;
+      this.score += 40 + index * 10;
+      this.wavesCleared += 1;
+      this.emit('waveClear', { index, bonus, score: this.score });
+
+      if (this.wavesCleared >= WAVES.length) {
+        this.phase = 'victory';
+        const finalBonus = this.lives * 50;
+        this.score += finalBonus;
+        this.emit('victory', {
+          score: this.score, lives: this.lives, finalBonus,
+          wavesCleared: this.wavesCleared, totalKills: this.totalKills
+        });
+      } else {
+        this.waveIndex = this.wavesCleared;
+        this.phase = 'intermission';
+        this.intermissionTotal = INTERMISSION_TIME;
+        this.intermissionLeft = INTERMISSION_TIME;
+        this.spawnEvents = [];
+      }
+    }
+  }
+
+  return {
+    TAU, WORLD, PATH_POINTS, PATH_SEGMENTS, PATH_LENGTH, BUILDABLE, BUILDABLE_BY_INDEX,
+    TOWERS, TOWER_ORDER, ENEMIES, ENEMY_ORDER, WAVES, MAX_LEVEL,
+    STARTING_GOLD, STARTING_LIVES, INTERMISSION_TIME, EARLY_CALL_BONUS_PER_SEC,
+    SELL_RATE, CHAIN_RANGE, CHAIN_FALLOFF,
+    pointAtDistance, distanceToPath, tileIndexFromPoint, isBuildable,
+    getTowerStats, getUpgradeCost, getTowerInvested, getSellValue,
+    getWaveHpMul, getWaveEvents, getWavePreview, getWaveTotal, getClearBonus,
+    angleDelta, Engine
+  };
+});
