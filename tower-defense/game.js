@@ -8,15 +8,25 @@
     return;
   }
 
-  const {
-    WORLD, TOWERS, TOWER_ORDER, ENEMIES, WAVES, BUILDABLE,
-    PATH_POINTS, PATH_LENGTH, TAU
-  } = TD;
+  const { WORLD, TOWERS, TOWER_ORDER, TAU } = TD;
+  const requestedLevel = (() => {
+    try { return new URLSearchParams(window.location.search).get('level'); } catch (err) { return null; }
+  })();
+  const LEVEL = TD.getLevelContext(requestedLevel || TD.DEFAULT_LEVEL_ID);
+  const LEVEL_ID = LEVEL.id;
+  const ENEMIES = LEVEL.enemies;
+  const WAVES = LEVEL.waves;
+  const BUILDABLE = LEVEL.buildable;
+  const PATH_POINTS = LEVEL.pathPoints;
+  const PATH_LENGTH = LEVEL.pathLength;
+  const THEME = LEVEL.theme;
   const W = WORLD.width;
   const H = WORLD.height;
   const TILE = WORLD.tile;
   const MAX_LEVEL = TD.MAX_LEVEL;
-  const STORAGE_BEST = 'starwatch.best.v1';
+  const STORAGE_BEST = 'starwatch.best.v2.' + LEVEL_ID;
+  const LEGACY_STORAGE_BEST = 'starwatch.best.v1';
+  const STORAGE_CLEARED = 'starwatch.cleared.v2.' + LEVEL_ID;
   const STORAGE_SOUND = 'starwatch.sound.v1';
 
   const $ = (id) => document.getElementById(id);
@@ -60,6 +70,10 @@
     statWave: $('statWave'),
     statScore: $('statScore'),
     statBest: $('statBest'),
+    statWaveTotal: $('statWaveTotal'),
+    levelLabel: $('levelLabel'),
+    levelDifficulty: $('levelDifficulty'),
+    stageTip: $('stageTip'),
     livesHud: document.querySelector('.hud-lives'),
     announcer: $('announcer')
   };
@@ -72,7 +86,9 @@
   /* ------------------------------------------------------------------ */
 
   const app = {
-    engine: new TD.Engine(),
+    engine: new TD.Engine(LEVEL),
+    level: LEVEL,
+    levelId: LEVEL_ID,
     paused: false,
     speed: 1,
     soundOn: true,
@@ -120,7 +136,14 @@
   }
 
   function loadPreferences() {
-    const savedBest = parseInt(storageGet(STORAGE_BEST), 10);
+    let savedBest = parseInt(storageGet(STORAGE_BEST), 10);
+    if ((!Number.isFinite(savedBest) || savedBest <= 0) && LEVEL_ID === TD.DEFAULT_LEVEL_ID) {
+      const legacy = parseInt(storageGet(LEGACY_STORAGE_BEST), 10);
+      if (Number.isFinite(legacy) && legacy > 0) {
+        savedBest = legacy;
+        storageSet(STORAGE_BEST, savedBest);
+      }
+    }
     app.best = Number.isFinite(savedBest) && savedBest > 0 ? savedBest : 0;
     const savedSound = storageGet(STORAGE_SOUND);
     app.soundOn = savedSound !== 'off';
@@ -304,6 +327,7 @@
   }
 
   function buildBackground(dpr) {
+    const theme = THEME;
     const bg = document.createElement('canvas');
     bg.width = Math.round(W * dpr);
     bg.height = Math.round(H * dpr);
@@ -312,26 +336,24 @@
 
     // 底色
     const base = g.createLinearGradient(0, 0, W, H);
-    base.addColorStop(0, '#0b2631');
-    base.addColorStop(0.46, '#081b24');
-    base.addColorStop(1, '#07151d');
+    base.addColorStop(0, theme.bg[0]);
+    base.addColorStop(0.46, theme.bg[1]);
+    base.addColorStop(1, theme.bg[2]);
     g.fillStyle = base;
     g.fillRect(0, 0, W, H);
 
-    radialGlow(g, 70, 590, 380, 'rgba(32,137,116,0.24)');
-    radialGlow(g, 860, 70, 350, 'rgba(84,82,180,0.17)');
-    radialGlow(g, 480, 330, 450, 'rgba(19,77,84,0.2)');
-    radialGlow(g, 80, 110, 150, 'rgba(139,91,255,0.11)');
-    radialGlow(g, 944, 280, 95, 'rgba(255,209,102,0.14)');
+    for (const glow of theme.glows) radialGlow(g, glow[0], glow[1], glow[2], glow[3]);
 
-    const rng = mulberry32(0x57a7f13d);
+    let seed = 0x57a7f13d;
+    for (let i = 0; i < LEVEL_ID.length; i++) seed = (Math.imul(seed, 31) + LEVEL_ID.charCodeAt(i)) >>> 0;
+    const rng = mulberry32(seed);
 
     // 细碎的微光颗粒
     for (let i = 0; i < 560; i++) {
       const x = rng() * W;
       const y = rng() * H;
       const r = 0.4 + rng() * 1.25;
-      g.fillStyle = `rgba(184,236,220,${(0.015 + rng() * 0.035).toFixed(3)})`;
+      g.fillStyle = `${theme.speckle}${(0.015 + rng() * 0.035).toFixed(3)})`;
       g.beginPath();
       g.arc(x, y, r, 0, TAU);
       g.fill();
@@ -344,19 +366,63 @@
       g.save();
       g.translate(x, y);
       g.rotate(rng() * TAU);
-      g.fillStyle = `rgba(88,180,148,${(0.02 + rng() * 0.028).toFixed(3)})`;
+      g.fillStyle = `${theme.moss}${(0.02 + rng() * 0.028).toFixed(3)})`;
       g.beginPath();
       g.ellipse(0, 0, 40 + rng() * 95, 16 + rng() * 40, 0, 0, TAU);
       g.fill();
       g.restore();
     }
 
+    // 不同地图的地表细节
+    if (theme.key === 'volcano') {
+      for (let i = 0; i < 30; i++) {
+        const x = rng() * W;
+        const y = rng() * H;
+        if (LEVEL.distanceToPath(x, y) < 44) continue;
+        g.save();
+        g.strokeStyle = `rgba(255,138,74,${(0.07 + rng() * 0.13).toFixed(3)})`;
+        g.shadowColor = 'rgba(255,90,40,0.5)';
+        g.shadowBlur = 7;
+        g.lineWidth = 1 + rng() * 1.4;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(x, y);
+        let cx = x, cy = y;
+        for (let j = 0; j < 3; j++) {
+          cx += (rng() - 0.5) * 24;
+          cy += (rng() - 0.3) * 14;
+          g.lineTo(cx, cy);
+        }
+        g.stroke();
+        g.restore();
+      }
+    } else if (theme.key === 'glacier') {
+      for (let i = 0; i < 34; i++) {
+        const x = rng() * W;
+        const y = rng() * H;
+        if (LEVEL.distanceToPath(x, y) < 42) continue;
+        g.save();
+        g.translate(x, y);
+        g.rotate(rng() * Math.PI);
+        g.fillStyle = `rgba(175,228,255,${(0.07 + rng() * 0.1).toFixed(3)})`;
+        const s = 2 + rng() * 4;
+        g.beginPath();
+        g.moveTo(0, -s);
+        g.lineTo(s * 0.55, 0);
+        g.lineTo(0, s);
+        g.lineTo(-s * 0.55, 0);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+    }
+
     // 草叶与细枝
     for (let i = 0; i < 170; i++) {
       const x = rng() * W;
       const y = rng() * H;
-      if (TD.distanceToPath(x, y) < 38) continue;
-      g.strokeStyle = `rgba(135,214,181,${(0.055 + rng() * 0.055).toFixed(3)})`;
+      if (LEVEL.distanceToPath(x, y) < 38) continue;
+      g.strokeStyle = `${theme.grass}${(0.055 + rng() * 0.055).toFixed(3)})`;
       g.lineWidth = 1;
       g.lineCap = 'round';
       g.beginPath();
@@ -373,7 +439,7 @@
     g.shadowBlur = 18;
     g.shadowOffsetY = 8;
     g.lineWidth = 78;
-    g.strokeStyle = 'rgba(2,9,13,0.85)';
+    g.strokeStyle = theme.roadShadow;
     tracePath(g);
     g.stroke();
     g.restore();
@@ -381,19 +447,19 @@
     g.lineJoin = 'round';
     g.lineCap = 'round';
     g.lineWidth = 78;
-    g.strokeStyle = 'rgba(108,232,196,0.085)';
+    g.strokeStyle = theme.roadEdge;
     tracePath(g);
     g.stroke();
 
     g.lineWidth = 70;
-    g.strokeStyle = '#22414e';
+    g.strokeStyle = theme.roadOuter;
     tracePath(g);
     g.stroke();
 
     const roadGrad = g.createLinearGradient(0, 0, W, H);
-    roadGrad.addColorStop(0, '#264a57');
-    roadGrad.addColorStop(0.5, '#1c3945');
-    roadGrad.addColorStop(1, '#224451');
+    roadGrad.addColorStop(0, theme.roadA);
+    roadGrad.addColorStop(0.5, theme.roadB);
+    roadGrad.addColorStop(1, theme.roadC);
     g.lineWidth = 62;
     g.strokeStyle = roadGrad;
     tracePath(g);
@@ -402,7 +468,7 @@
     // 路面的小石子
     for (let i = 0; i < 190; i++) {
       const d = rng() * PATH_LENGTH;
-      const p = TD.pointAtDistance(d);
+      const p = LEVEL.pointAtDistance(d);
       const off = (rng() - 0.5) * 50;
       const nx = Math.cos(p.angle + Math.PI / 2);
       const ny = Math.sin(p.angle + Math.PI / 2);
@@ -410,7 +476,7 @@
       g.save();
       g.translate(p.x + nx * off, p.y + ny * off);
       g.rotate(p.angle + rng() * 1.2);
-      g.fillStyle = `rgba(183,225,214,${(0.025 + rng() * 0.06).toFixed(3)})`;
+      g.fillStyle = `${theme.stone}${(0.025 + rng() * 0.06).toFixed(3)})`;
       g.beginPath();
       g.ellipse(0, 0, size * 1.6, size, 0, 0, TAU);
       g.fill();
@@ -422,17 +488,17 @@
     g.lineCap = 'round';
     g.setLineDash([1.5, 17]);
     g.lineWidth = 2.2;
-    g.strokeStyle = 'rgba(164,236,216,0.22)';
+    g.strokeStyle = theme.dash;
     tracePath(g);
     g.stroke();
     g.restore();
 
     for (let d = 70; d < PATH_LENGTH - 20; d += 118) {
-      const p = TD.pointAtDistance(d);
+      const p = LEVEL.pointAtDistance(d);
       g.save();
       g.translate(p.x, p.y);
       g.rotate(p.angle);
-      g.strokeStyle = 'rgba(130,232,206,0.16)';
+      g.strokeStyle = theme.chevron;
       g.lineWidth = 2.5;
       g.lineCap = 'round';
       g.lineJoin = 'round';
@@ -649,7 +715,7 @@
     if (!force && key === view.previewKey) return;
     view.previewKey = key;
     const e = app.engine;
-    const preview = TD.getWavePreview(e.waveIndex);
+    const preview = LEVEL.getWavePreview(e.waveIndex);
     els.wavePreview.innerHTML = preview.map((item) => {
       const def = ENEMIES[item.type];
       return `<span class="enemy-chip${item.type === 'boss' ? ' is-boss' : ''}" style="--ec:${def.color}" title="${def.name}：${def.description}">
@@ -705,7 +771,7 @@
     // 波次面板
     const waveDef = WAVES[e.waveIndex];
     setText(els.waveName, e.phase === 'victory' ? '已击退' : waveDef ? waveDef.name : '');
-    const total = TD.getWaveTotal(e.waveIndex);
+    const total = LEVEL.getWaveTotal(e.waveIndex);
     const events = e.spawnEvents.length || total;
     let pct = 0;
     let waiting = false;
@@ -794,7 +860,7 @@
         cursor = 'pointer';
       } else if (ui.selectedType) {
         const tile = TD.tileIndexFromPoint(ui.hover.x, ui.hover.y);
-        if (TD.isBuildable(tile) && !e.towerAtTile(tile)) cursor = 'crosshair';
+        if (LEVEL.isBuildable(tile) && !e.towerAtTile(tile)) cursor = 'crosshair';
       }
     }
     if (cursor !== view.cursor) {
@@ -831,7 +897,7 @@
   }
 
   function previewSummary(waveIndex) {
-    return TD.getWavePreview(waveIndex).map((item) =>
+    return LEVEL.getWavePreview(waveIndex).map((item) =>
       `${ENEMIES[item.type].name} ×${item.count}`).join(' · ');
   }
 
@@ -1018,6 +1084,7 @@
       storageSet(STORAGE_BEST, app.best);
     }
     app.newBest = isNewBest;
+    if (kind === 'victory') storageSet(STORAGE_CLEARED, '1');
     audio.play(kind === 'victory' ? 'victory' : 'defeat');
     showResult(kind, ev);
   }
@@ -1032,7 +1099,7 @@
     els.resultEyebrow.textContent = victory ? '守护成功' : '星核失守';
     els.resultTitle.textContent = victory ? '星野重归宁静' : '夜色吞没了星核';
     els.resultSub.textContent = victory
-      ? `十二波敌潮尽数退去，${ev.lives} 枚星核仍然闪耀。${app.newBest ? ' 新的最高分！' : ''}`
+      ? `「${LEVEL.title}」的 ${WAVES.length} 波敌潮尽数退去，${ev.lives} 枚星核仍然闪耀。${app.newBest ? ' 新的最高分！' : ''}`
       : `你已击退 ${ev.wavesCleared} 波，星核在第 ${Math.min(WAVES.length, e.waveIndex + 1)} 波熄灭。${app.newBest ? '虽然失守，却刷新了最高分。' : '重整防线，再守一次吧。'}`;
 
     const lives = victory ? ev.lives : e.lives;
@@ -1228,7 +1295,7 @@
     if (!h) return { tower: null, tile: -1, tileDef: null, valid: false };
     const tower = e.towerAtPoint(h.x, h.y, 30);
     const tile = TD.tileIndexFromPoint(h.x, h.y);
-    const tileDef = TD.BUILDABLE_BY_INDEX[tile] || null;
+    const tileDef = LEVEL.buildableByIndex[tile] || null;
     return { tower, tile, tileDef, valid: !!tileDef && !e.towerAtTile(tile) };
   }
 
@@ -1248,7 +1315,7 @@
         return;
       }
       const tile = TD.tileIndexFromPoint(x, y);
-      if (tile < 0 || !TD.isBuildable(tile)) {
+      if (tile < 0 || !LEVEL.isBuildable(tile)) {
         audio.play('deny');
         showToast(DENY_MESSAGES.invalid, 'warn');
         return;
@@ -1418,7 +1485,9 @@
   /* ------------------------------------------------------------------ */
 
   const FIREFLIES = (() => {
-    const rng = mulberry32(0xbeefcafe);
+    let seed = 0xbeefcafe;
+    for (let i = 0; i < LEVEL_ID.length; i++) seed = (Math.imul(seed, 31) + LEVEL_ID.charCodeAt(i)) >>> 0;
+    const rng = mulberry32(seed);
     return Array.from({ length: 26 }, (_, i) => ({
       x: 24 + rng() * (W - 48),
       y: 24 + rng() * (H - 48),
@@ -1426,7 +1495,7 @@
       phase: rng() * TAU,
       speed: 0.25 + rng() * 0.45,
       r: 0.8 + rng() * 1.4,
-      color: i % 3 === 0 ? 'rgba(255,224,150,1)' : 'rgba(128,255,220,1)'
+      color: THEME.ambient[i % THEME.ambient.length]
     }));
   })();
 
@@ -1448,11 +1517,11 @@
   }
 
   function drawStartPortal(c, t) {
-    const x = 10, y = 120;
+    const x = LEVEL.start.x, y = LEVEL.start.y;
     c.save();
-    radialGlow(c, x, y, 48, 'rgba(139,91,255,0.26)');
+    radialGlow(c, x, y, 48, THEME.portalGlow);
     c.translate(x, y);
-    c.strokeStyle = 'rgba(206,170,255,0.4)';
+    c.strokeStyle = THEME.portalStroke;
     c.lineWidth = 2;
     c.setLineDash([5, 8]);
     c.lineDashOffset = t * 16;
@@ -1460,7 +1529,7 @@
     c.arc(0, 0, 27, 0, TAU);
     c.stroke();
     c.setLineDash([]);
-    c.fillStyle = 'rgba(214,191,255,0.15)';
+    c.fillStyle = THEME.portalFill;
     c.beginPath();
     c.ellipse(0, 0, 15, 24, 0, 0, TAU);
     c.fill();
@@ -1468,33 +1537,34 @@
   }
 
   function drawExitCore(c, t) {
-    const x = 942, y = 280;
+    const x = LEVEL.core.x, y = LEVEL.core.y;
+    const coreColor = THEME.coreColor;
     const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
     c.save();
     const glow = c.createRadialGradient(x, y, 2, x, y, 58 + pulse * 9);
-    glow.addColorStop(0, 'rgba(255,230,155,0.42)');
-    glow.addColorStop(0.4, 'rgba(255,209,102,0.15)');
-    glow.addColorStop(1, 'rgba(255,209,102,0)');
+    glow.addColorStop(0, withAlpha(coreColor, 0.42));
+    glow.addColorStop(0.4, withAlpha(coreColor, 0.15));
+    glow.addColorStop(1, withAlpha(coreColor, 0));
     c.fillStyle = glow;
     c.beginPath();
     c.arc(x, y, 68 + pulse * 8, 0, TAU);
     c.fill();
 
-    c.strokeStyle = `rgba(255,222,145,${(0.42 + 0.25 * pulse).toFixed(3)})`;
+    c.strokeStyle = withAlpha(coreColor, 0.42 + 0.25 * pulse);
     c.lineWidth = 1.5;
     c.beginPath();
     c.arc(x, y, 24 + pulse * 2, 0, TAU);
     c.stroke();
-    c.strokeStyle = 'rgba(255,209,102,0.2)';
+    c.strokeStyle = withAlpha(coreColor, 0.2);
     c.beginPath();
     c.arc(x, y, 30 + pulse * 3, 0, TAU);
     c.stroke();
 
     c.translate(x, y);
     c.rotate(t * 0.25);
-    c.shadowColor = '#ffd166';
+    c.shadowColor = coreColor;
     c.shadowBlur = 16;
-    c.fillStyle = '#ffe8a8';
+    c.fillStyle = coreColor;
     c.beginPath();
     for (let i = 0; i < 8; i++) {
       const r = i % 2 ? 6 : 17 + pulse * 1.5;
@@ -1509,7 +1579,7 @@
     c.save();
     c.font = '600 10px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     c.textAlign = 'center';
-    c.fillStyle = 'rgba(255,231,180,0.6)';
+    c.fillStyle = THEME.coreLabel;
     c.fillText('星 核', x, y - 39);
     c.restore();
   }
@@ -1525,15 +1595,16 @@
       if (occupied.has(tile.index)) continue;
       const isHover = tile.index === hoverTile;
       const pulse = 0.5 + 0.5 * Math.sin(t * 1.8 + tile.index * 0.37);
+      const accent = THEME.accent;
       c.save();
       if (buildMode) {
         roundRectPath(c, tile.x - 30, tile.y - 30, 60, 60, 13);
-        c.fillStyle = isHover ? 'rgba(108,232,196,0.16)' : `rgba(108,232,196,${(0.035 + 0.022 * pulse).toFixed(3)})`;
+        c.fillStyle = isHover ? withAlpha(accent, 0.16) : withAlpha(accent, 0.035 + 0.022 * pulse);
         c.fill();
-        c.strokeStyle = isHover ? 'rgba(180,255,235,0.92)' : `rgba(108,232,196,${(0.22 + 0.1 * pulse).toFixed(3)})`;
+        c.strokeStyle = isHover ? withAlpha(accent, 0.92) : withAlpha(accent, 0.22 + 0.1 * pulse);
         c.lineWidth = isHover ? 1.8 : 1;
         c.stroke();
-        c.strokeStyle = isHover ? 'rgba(235,255,248,0.9)' : `rgba(144,235,209,${(0.22 + 0.12 * pulse).toFixed(3)})`;
+        c.strokeStyle = isHover ? withAlpha(accent, 0.95) : withAlpha(accent, 0.22 + 0.12 * pulse);
         c.lineWidth = 1.4;
         const s = isHover ? 7 : 5;
         c.beginPath();
@@ -1544,12 +1615,12 @@
         c.stroke();
       } else {
         roundRectPath(c, tile.x - 30, tile.y - 30, 60, 60, 13);
-        c.fillStyle = 'rgba(147,215,193,0.036)';
+        c.fillStyle = withAlpha(accent, 0.036);
         c.fill();
-        c.strokeStyle = 'rgba(147,215,193,0.1)';
+        c.strokeStyle = withAlpha(accent, 0.1);
         c.lineWidth = 1;
         c.stroke();
-        c.fillStyle = 'rgba(147,215,193,0.17)';
+        c.fillStyle = withAlpha(accent, 0.17);
         c.beginPath();
         c.arc(tile.x, tile.y, 1.3, 0, TAU);
         c.fill();
@@ -2325,7 +2396,7 @@
         c.arc(hover.tileDef.x, hover.tileDef.y + 21, 2, 0, TAU);
         c.fill();
         c.restore();
-      } else if (ui.hover && !hover.tower && hover.tile >= 0 && !TD.isBuildable(hover.tile)) {
+      } else if (ui.hover && !hover.tower && hover.tile >= 0 && !LEVEL.isBuildable(hover.tile)) {
         const cx = (Math.floor(ui.hover.x / TILE) + 0.5) * TILE;
         const cy = (Math.floor(ui.hover.y / TILE) + 0.5) * TILE;
         c.save();
@@ -2396,7 +2467,7 @@
     c.textAlign = 'left';
     c.textBaseline = 'alphabetic';
     c.fillStyle = '#ffd6da';
-    c.fillText('渊主', x + 15, y + 18);
+    c.fillText(LEVEL.enemies.boss.name, x + 15, y + 18);
     c.font = '600 10px "Cascadia Code", Consolas, monospace';
     c.textAlign = 'right';
     c.fillStyle = 'rgba(255,214,218,0.68)';
@@ -2524,6 +2595,11 @@
   /* ------------------------------------------------------------------ */
 
   function init() {
+    document.title = `${LEVEL.title} · 星野守卫`;
+    if (els.levelLabel) els.levelLabel.textContent = LEVEL.title;
+    if (els.levelDifficulty) els.levelDifficulty.textContent = `${LEVEL.difficulty} · ${WAVES.length} 波`;
+    if (els.statWaveTotal) els.statWaveTotal.textContent = `/ ${WAVES.length}`;
+    if (els.stageTip) els.stageTip.textContent = `守住 ${WAVES.length} 波，别让${LEVEL.enemies.boss.name}夺走星核。`;
     loadPreferences();
     audio.enabled = app.soundOn;
     buildTowerCards();
@@ -2535,6 +2611,7 @@
     window.__starwatch = {
       engine: app.engine,
       app,
+      level: LEVEL,
       view,
       TD
     };

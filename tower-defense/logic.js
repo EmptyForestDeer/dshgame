@@ -22,61 +22,8 @@
   const WAVE_HP_GROWTH = 0.13;
 
   /* ------------------------------------------------------------------ */
-  /* 路径                                                                */
+  /* 地图几何：每条路径都有独立的长度、采样点与可建造格位                  */
   /* ------------------------------------------------------------------ */
-
-  const PATH_POINTS = [
-    { x: -50, y: 120 },
-    { x: 200, y: 120 },
-    { x: 200, y: 440 },
-    { x: 440, y: 440 },
-    { x: 440, y: 200 },
-    { x: 680, y: 200 },
-    { x: 680, y: 520 },
-    { x: 920, y: 520 },
-    { x: 920, y: 280 },
-    { x: 1010, y: 280 }
-  ];
-
-  const PATH_SEGMENTS = [];
-  let PATH_LENGTH = 0;
-  for (let i = 0; i < PATH_POINTS.length - 1; i++) {
-    const a = PATH_POINTS[i];
-    const b = PATH_POINTS[i + 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = Math.hypot(dx, dy);
-    PATH_SEGMENTS.push({
-      a, b, dx, dy, length,
-      start: PATH_LENGTH,
-      end: PATH_LENGTH + length,
-      angle: Math.atan2(dy, dx)
-    });
-    PATH_LENGTH += length;
-  }
-
-  /** 返回路径上距起点 d 像素处的位置与朝向。 */
-  function pointAtDistance(d) {
-    if (d <= 0) {
-      return { x: PATH_POINTS[0].x, y: PATH_POINTS[0].y, angle: PATH_SEGMENTS[0].angle };
-    }
-    if (d >= PATH_LENGTH) {
-      const last = PATH_POINTS[PATH_POINTS.length - 1];
-      return { x: last.x, y: last.y, angle: PATH_SEGMENTS[PATH_SEGMENTS.length - 1].angle };
-    }
-    for (const seg of PATH_SEGMENTS) {
-      if (d <= seg.end) {
-        const t = (d - seg.start) / seg.length;
-        return {
-          x: seg.a.x + seg.dx * t,
-          y: seg.a.y + seg.dy * t,
-          angle: seg.angle
-        };
-      }
-    }
-    const last = PATH_POINTS[PATH_POINTS.length - 1];
-    return { x: last.x, y: last.y, angle: 0 };
-  }
 
   function distanceToSegment(px, py, a, b) {
     const dx = b.x - a.x;
@@ -87,32 +34,78 @@
     return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
   }
 
-  function distanceToPath(x, y) {
-    let best = Infinity;
-    for (let i = 0; i < PATH_POINTS.length - 1; i++) {
-      const d = distanceToSegment(x, y, PATH_POINTS[i], PATH_POINTS[i + 1]);
-      if (d < best) best = d;
+  /**
+   * 由一组折线顶点生成一张地图的路径与可建造格位。
+   * 每张地图各自持有闭包函数，互不影响。
+   */
+  function createGeometry(rawPoints) {
+    const pathPoints = rawPoints.map(p => ({ x: p.x, y: p.y }));
+    const pathSegments = [];
+    let pathLength = 0;
+    for (let i = 0; i < pathPoints.length - 1; i++) {
+      const a = pathPoints[i];
+      const b = pathPoints[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy);
+      pathSegments.push({
+        a, b, dx, dy, length,
+        start: pathLength,
+        end: pathLength + length,
+        angle: Math.atan2(dy, dx)
+      });
+      pathLength += length;
     }
-    return best;
-  }
 
-  /* ------------------------------------------------------------------ */
-  /* 可建造格位（与道路保持足够距离的草地格）                              */
-  /* ------------------------------------------------------------------ */
+    function pointAtDistance(d) {
+      if (d <= 0) {
+        return { x: pathPoints[0].x, y: pathPoints[0].y, angle: pathSegments[0].angle };
+      }
+      if (d >= pathLength) {
+        const last = pathPoints[pathPoints.length - 1];
+        return { x: last.x, y: last.y, angle: pathSegments[pathSegments.length - 1].angle };
+      }
+      for (const seg of pathSegments) {
+        if (d <= seg.end) {
+          const t = (d - seg.start) / seg.length;
+          return {
+            x: seg.a.x + seg.dx * t,
+            y: seg.a.y + seg.dy * t,
+            angle: seg.angle
+          };
+        }
+      }
+      const last = pathPoints[pathPoints.length - 1];
+      return { x: last.x, y: last.y, angle: 0 };
+    }
 
-  const BUILDABLE = [];
-  const BUILDABLE_BY_INDEX = Object.create(null);
+    function distanceToPath(x, y) {
+      let best = Infinity;
+      for (let i = 0; i < pathPoints.length - 1; i++) {
+        const d = distanceToSegment(x, y, pathPoints[i], pathPoints[i + 1]);
+        if (d < best) best = d;
+      }
+      return best;
+    }
 
-  for (let r = 0; r < WORLD.rows; r++) {
-    for (let c = 0; c < WORLD.cols; c++) {
-      const x = c * WORLD.tile + WORLD.tile / 2;
-      const y = r * WORLD.tile + WORLD.tile / 2;
-      if (distanceToPath(x, y) >= 56) {
-        const tile = { index: r * WORLD.cols + c, c, r, x, y };
-        BUILDABLE.push(tile);
-        BUILDABLE_BY_INDEX[tile.index] = tile;
+    const buildable = [];
+    const buildableByIndex = Object.create(null);
+    for (let r = 0; r < WORLD.rows; r++) {
+      for (let c = 0; c < WORLD.cols; c++) {
+        const x = c * WORLD.tile + WORLD.tile / 2;
+        const y = r * WORLD.tile + WORLD.tile / 2;
+        if (distanceToPath(x, y) >= 56) {
+          const tile = { index: r * WORLD.cols + c, c, r, x, y };
+          buildable.push(tile);
+          buildableByIndex[tile.index] = tile;
+        }
       }
     }
+
+    return {
+      pathPoints, pathSegments, pathLength,
+      pointAtDistance, distanceToPath, buildable, buildableByIndex
+    };
   }
 
   function tileIndexFromPoint(x, y) {
@@ -120,10 +113,6 @@
     const r = Math.floor(y / WORLD.tile);
     if (c < 0 || r < 0 || c >= WORLD.cols || r >= WORLD.rows) return -1;
     return r * WORLD.cols + c;
-  }
-
-  function isBuildable(tileIndex) {
-    return !!BUILDABLE_BY_INDEX[tileIndex];
   }
 
   /* ------------------------------------------------------------------ */
@@ -260,7 +249,7 @@
   /* 波次                                                                */
   /* ------------------------------------------------------------------ */
 
-  const WAVES = [
+  const FOREST_WAVES = [
     {
       name: '暮色试探',
       groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
@@ -357,49 +346,582 @@
     }
   ];
 
-  function getWaveHpMul(waveIndex) {
-    return 1 + Math.max(0, waveIndex) * WAVE_HP_GROWTH;
-  }
+  const VOLCANO_WAVES = [
+    {
+      name: '火种初燃',
+      groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
+    },
+    {
+      name: '火星四溅',
+      groups: [
+        { type: 'wisp', count: 8, interval: 0.70, delay: 0.2 },
+        { type: 'runner', count: 5, interval: 0.55, delay: 5.5 }
+      ]
+    },
+    {
+      name: '炽羽掠空',
+      groups: [
+        { type: 'runner', count: 10, interval: 0.42, delay: 0.3 },
+        { type: 'wisp', count: 8, interval: 0.70, delay: 4.2 }
+      ]
+    },
+    {
+      name: '熔岩苏醒',
+      groups: [
+        { type: 'brute', count: 2, interval: 3.0, delay: 0.5 },
+        { type: 'wisp', count: 12, interval: 0.48, delay: 1.6 }
+      ]
+    },
+    {
+      name: '赤晶列阵',
+      groups: [
+        { type: 'runner', count: 12, interval: 0.34, delay: 0.2 },
+        { type: 'shield', count: 4, interval: 1.3, delay: 2.8 },
+        { type: 'wisp', count: 8, interval: 0.55, delay: 6.5 }
+      ]
+    },
+    {
+      name: '铁流滚滚',
+      groups: [
+        { type: 'brute', count: 3, interval: 2.2, delay: 0.3 },
+        { type: 'shield', count: 5, interval: 1.1, delay: 2.0 },
+        { type: 'runner', count: 8, interval: 0.40, delay: 7.5 }
+      ]
+    },
+    {
+      name: '爆裂回廊',
+      groups: [
+        { type: 'shield', count: 6, interval: 0.95, delay: 0.3 },
+        { type: 'wisp', count: 14, interval: 0.40, delay: 1.8 },
+        { type: 'runner', count: 10, interval: 0.33, delay: 6.4 }
+      ]
+    },
+    {
+      name: '熔岩巨兽',
+      groups: [
+        { type: 'brute', count: 5, interval: 1.8, delay: 0.3 },
+        { type: 'shield', count: 6, interval: 1.0, delay: 2.4 },
+        { type: 'wisp', count: 12, interval: 0.45, delay: 6.0 }
+      ]
+    },
+    {
+      name: '炽焰浪潮',
+      groups: [
+        { type: 'shield', count: 8, interval: 0.80, delay: 0.3 },
+        { type: 'brute', count: 4, interval: 1.8, delay: 2.2 },
+        { type: 'wisp', count: 16, interval: 0.32, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '焦土行军',
+      groups: [
+        { type: 'brute', count: 6, interval: 1.6, delay: 0.3 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 2.5 },
+        { type: 'shield', count: 8, interval: 0.80, delay: 5.0 },
+        { type: 'wisp', count: 16, interval: 0.34, delay: 9.0 }
+      ]
+    },
+    {
+      name: '熔火风暴',
+      groups: [
+        { type: 'shield', count: 10, interval: 0.72, delay: 0.3 },
+        { type: 'brute', count: 6, interval: 1.5, delay: 2.2 },
+        { type: 'runner', count: 16, interval: 0.25, delay: 4.4 },
+        { type: 'wisp', count: 20, interval: 0.30, delay: 7.6 }
+      ]
+    },
+    {
+      name: '炎心守卫',
+      groups: [
+        { type: 'brute', count: 7, interval: 1.5, delay: 0.3 },
+        { type: 'shield', count: 8, interval: 0.85, delay: 2.5 },
+        { type: 'runner', count: 16, interval: 0.30, delay: 6.0 },
+        { type: 'wisp', count: 16, interval: 0.35, delay: 8.5 }
+      ]
+    },
+    {
+      name: '烈焰之潮',
+      groups: [
+        { type: 'wisp', count: 24, interval: 0.30, delay: 0.3 },
+        { type: 'runner', count: 18, interval: 0.27, delay: 4.0 },
+        { type: 'shield', count: 10, interval: 0.75, delay: 7.0 },
+        { type: 'brute', count: 6, interval: 1.6, delay: 9.0 }
+      ]
+    },
+    {
+      name: '炼狱前奏',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.65, delay: 0.3 },
+        { type: 'brute', count: 8, interval: 1.4, delay: 2.2 },
+        { type: 'runner', count: 20, interval: 0.24, delay: 5.0 },
+        { type: 'wisp', count: 22, interval: 0.30, delay: 8.5 }
+      ]
+    },
+    {
+      name: '熔核降临',
+      groups: [
+        { type: 'boss', count: 1, interval: 1, delay: 0.5 },
+        { type: 'brute', count: 5, interval: 2.2, delay: 2.9 },
+        { type: 'shield', count: 8, interval: 1.0, delay: 4.2 },
+        { type: 'runner', count: 16, interval: 0.30, delay: 6.5 },
+        { type: 'wisp', count: 20, interval: 0.35, delay: 8.5 }
+      ]
+    }
+  ];
 
-  function getWaveEvents(waveIndex) {
-    const wave = WAVES[waveIndex];
-    if (!wave) return [];
-    const mul = getWaveHpMul(waveIndex);
-    const events = [];
-    for (const group of wave.groups) {
-      const def = ENEMIES[group.type];
-      for (let i = 0; i < group.count; i++) {
-        const hpFactor = group.hpFactor || 1;
-        events.push({
-          time: group.delay + i * group.interval,
-          type: group.type,
-          hp: Math.round(def.hp * mul * hpFactor)
-        });
+  const GLACIER_WAVES = [
+    {
+      name: '初霜',
+      groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
+    },
+    {
+      name: '寒风',
+      groups: [
+        { type: 'wisp', count: 8, interval: 0.70, delay: 0.2 },
+        { type: 'runner', count: 5, interval: 0.55, delay: 5.5 }
+      ]
+    },
+    {
+      name: '冰刃舞',
+      groups: [
+        { type: 'runner', count: 10, interval: 0.42, delay: 0.3 },
+        { type: 'wisp', count: 8, interval: 0.70, delay: 4.2 }
+      ]
+    },
+    {
+      name: '雪傀苏醒',
+      groups: [
+        { type: 'brute', count: 2, interval: 3.0, delay: 0.5 },
+        { type: 'wisp', count: 12, interval: 0.48, delay: 1.6 }
+      ]
+    },
+    {
+      name: '寒晶卫队',
+      groups: [
+        { type: 'runner', count: 12, interval: 0.34, delay: 0.2 },
+        { type: 'shield', count: 4, interval: 1.3, delay: 2.8 },
+        { type: 'wisp', count: 8, interval: 0.55, delay: 6.5 }
+      ]
+    },
+    {
+      name: '冰封铁壁',
+      groups: [
+        { type: 'brute', count: 3, interval: 2.2, delay: 0.3 },
+        { type: 'shield', count: 5, interval: 1.1, delay: 2.0 },
+        { type: 'runner', count: 8, interval: 0.40, delay: 7.5 }
+      ]
+    },
+    {
+      name: '霜魂狂潮',
+      groups: [
+        { type: 'shield', count: 6, interval: 0.95, delay: 0.3 },
+        { type: 'wisp', count: 14, interval: 0.40, delay: 1.8 },
+        { type: 'runner', count: 10, interval: 0.33, delay: 6.4 }
+      ]
+    },
+    {
+      name: '极光交错',
+      groups: [
+        { type: 'brute', count: 4, interval: 1.9, delay: 0.3 },
+        { type: 'runner', count: 12, interval: 0.32, delay: 3.4 },
+        { type: 'shield', count: 6, interval: 0.90, delay: 6.0 }
+      ]
+    },
+    {
+      name: '雪暴压境',
+      groups: [
+        { type: 'shield', count: 8, interval: 0.80, delay: 0.3 },
+        { type: 'brute', count: 4, interval: 1.8, delay: 2.2 },
+        { type: 'wisp', count: 16, interval: 0.32, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '永冻寒流',
+      groups: [
+        { type: 'brute', count: 6, interval: 1.6, delay: 0.3 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 2.5 },
+        { type: 'shield', count: 8, interval: 0.80, delay: 5.0 },
+        { type: 'wisp', count: 16, interval: 0.34, delay: 9.0 }
+      ]
+    },
+    {
+      name: '冰晶风暴',
+      groups: [
+        { type: 'shield', count: 10, interval: 0.72, delay: 0.3 },
+        { type: 'brute', count: 6, interval: 1.5, delay: 2.2 },
+        { type: 'runner', count: 16, interval: 0.25, delay: 4.4 },
+        { type: 'wisp', count: 20, interval: 0.30, delay: 7.6 }
+      ]
+    },
+    {
+      name: '霜渊守卫',
+      groups: [
+        { type: 'brute', count: 7, interval: 1.5, delay: 0.3 },
+        { type: 'shield', count: 8, interval: 0.85, delay: 2.5 },
+        { type: 'runner', count: 16, interval: 0.30, delay: 6.0 },
+        { type: 'wisp', count: 16, interval: 0.35, delay: 8.5 }
+      ]
+    },
+    {
+      name: '极夜寒潮',
+      groups: [
+        { type: 'wisp', count: 24, interval: 0.30, delay: 0.3 },
+        { type: 'runner', count: 18, interval: 0.27, delay: 4.0 },
+        { type: 'shield', count: 10, interval: 0.75, delay: 7.0 },
+        { type: 'brute', count: 6, interval: 1.6, delay: 9.0 }
+      ]
+    },
+    {
+      name: '冰封回廊',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.65, delay: 0.3 },
+        { type: 'brute', count: 8, interval: 1.4, delay: 2.2 },
+        { type: 'runner', count: 20, interval: 0.24, delay: 5.0 },
+        { type: 'wisp', count: 22, interval: 0.30, delay: 8.5 }
+      ]
+    },
+    {
+      name: '霜华肆虐',
+      groups: [
+        { type: 'brute', count: 10, interval: 1.35, delay: 0.3 },
+        { type: 'shield', count: 10, interval: 0.70, delay: 3.0 },
+        { type: 'runner', count: 20, interval: 0.24, delay: 5.5 },
+        { type: 'wisp', count: 24, interval: 0.30, delay: 9.0 }
+      ]
+    },
+    {
+      name: '极寒炼狱',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.65, delay: 0.3 },
+        { type: 'brute', count: 10, interval: 1.3, delay: 2.2 },
+        { type: 'runner', count: 24, interval: 0.22, delay: 5.0 },
+        { type: 'wisp', count: 28, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '终焉前夜',
+      groups: [
+        { type: 'shield', count: 14, interval: 0.60, delay: 0.3 },
+        { type: 'brute', count: 12, interval: 1.25, delay: 2.0 },
+        { type: 'runner', count: 26, interval: 0.22, delay: 4.6 },
+        { type: 'wisp', count: 30, interval: 0.28, delay: 8.0 }
+      ]
+    },
+    {
+      name: '霜渊女皇',
+      groups: [
+        { type: 'boss', count: 1, interval: 1, delay: 0.5 },
+        { type: 'brute', count: 6, interval: 2.2, delay: 2.9 },
+        { type: 'shield', count: 10, interval: 1.0, delay: 4.2 },
+        { type: 'runner', count: 20, interval: 0.30, delay: 6.5 },
+        { type: 'wisp', count: 24, interval: 0.35, delay: 8.5 }
+      ]
+    }
+  ];
+
+  /* ------------------------------------------------------------------ */
+  /* 主题配色与关卡                                                       */
+  /* ------------------------------------------------------------------ */
+
+  const THEMES = {
+    forest: {
+      key: 'forest',
+      accent: '#6ce8c4',
+      accentRgb: '108,232,196',
+      bg: ['#0b2631', '#081b24', '#07151d'],
+      glows: [
+        [70, 590, 380, 'rgba(32,137,116,0.24)'],
+        [860, 70, 350, 'rgba(84,82,180,0.17)'],
+        [480, 330, 450, 'rgba(19,77,84,0.2)'],
+        [80, 110, 150, 'rgba(139,91,255,0.11)'],
+        [944, 280, 95, 'rgba(255,209,102,0.14)']
+      ],
+      speckle: 'rgba(184,236,220,',
+      moss: 'rgba(88,180,148,',
+      grass: 'rgba(135,214,181,',
+      roadShadow: 'rgba(2,9,13,0.85)',
+      roadEdge: 'rgba(108,232,196,0.085)',
+      roadOuter: '#22414e',
+      roadA: '#264a57',
+      roadB: '#1c3945',
+      roadC: '#224451',
+      stone: 'rgba(183,225,214,',
+      dash: 'rgba(164,236,216,0.22)',
+      chevron: 'rgba(130,232,206,0.16)',
+      ambient: ['rgba(128,255,220,1)', 'rgba(255,224,150,1)'],
+      portalGlow: 'rgba(139,91,255,0.26)',
+      portalStroke: 'rgba(206,170,255,0.4)',
+      portalFill: 'rgba(214,191,255,0.15)',
+      coreColor: '#ffd166',
+      coreLabel: 'rgba(255,231,180,0.6)'
+    },
+    volcano: {
+      key: 'volcano',
+      accent: '#ffad5c',
+      accentRgb: '255,173,92',
+      bg: ['#2a1616', '#1b1014', '#120b10'],
+      glows: [
+        [80, 570, 380, 'rgba(255,112,52,0.22)'],
+        [860, 80, 340, 'rgba(255,72,92,0.16)'],
+        [480, 360, 460, 'rgba(128,38,30,0.22)'],
+        [40, 520, 150, 'rgba(255,150,80,0.15)'],
+        [944, 360, 100, 'rgba(255,170,80,0.2)']
+      ],
+      speckle: 'rgba(255,215,170,',
+      moss: 'rgba(255,130,70,',
+      grass: 'rgba(255,160,110,',
+      roadShadow: 'rgba(10,2,2,0.9)',
+      roadEdge: 'rgba(255,150,80,0.11)',
+      roadOuter: '#3d2625',
+      roadA: '#4b2e2a',
+      roadB: '#332020',
+      roadC: '#402624',
+      stone: 'rgba(255,196,150,',
+      dash: 'rgba(255,180,110,0.2)',
+      chevron: 'rgba(255,170,100,0.18)',
+      ambient: ['rgba(255,160,80,1)', 'rgba(255,96,86,1)'],
+      portalGlow: 'rgba(255,90,60,0.26)',
+      portalStroke: 'rgba(255,170,110,0.42)',
+      portalFill: 'rgba(255,190,140,0.14)',
+      coreColor: '#ffb95c',
+      coreLabel: 'rgba(255,223,170,0.65)'
+    },
+    glacier: {
+      key: 'glacier',
+      accent: '#8bd7ff',
+      accentRgb: '139,215,255',
+      bg: ['#0c2137', '#081a2c', '#06111f'],
+      glows: [
+        [80, 570, 380, 'rgba(60,150,210,0.2)'],
+        [860, 70, 360, 'rgba(120,120,255,0.18)'],
+        [480, 320, 460, 'rgba(30,80,130,0.24)'],
+        [40, 120, 150, 'rgba(140,210,255,0.14)'],
+        [944, 440, 100, 'rgba(160,220,255,0.18)']
+      ],
+      speckle: 'rgba(205,238,255,',
+      moss: 'rgba(110,175,220,',
+      grass: 'rgba(150,215,250,',
+      roadShadow: 'rgba(2,8,16,0.9)',
+      roadEdge: 'rgba(130,210,255,0.11)',
+      roadOuter: '#274458',
+      roadA: '#2e5168',
+      roadB: '#213c52',
+      roadC: '#294a60',
+      stone: 'rgba(200,230,255,',
+      dash: 'rgba(170,225,255,0.22)',
+      chevron: 'rgba(150,220,255,0.18)',
+      ambient: ['rgba(165,225,255,1)', 'rgba(255,255,255,1)'],
+      portalGlow: 'rgba(90,120,255,0.26)',
+      portalStroke: 'rgba(150,200,255,0.42)',
+      portalFill: 'rgba(180,225,255,0.14)',
+      coreColor: '#a8e2ff',
+      coreLabel: 'rgba(200,236,255,0.65)'
+    }
+  };
+
+  const LEVELS = [
+    {
+      id: 'forest',
+      order: 1,
+      title: '星雾林地',
+      subtitle: '初试锋芒',
+      difficulty: '入门',
+      difficultyKey: 'easy',
+      tag: '推荐首选',
+      description: '星雾缭绕的林地小径，路线和缓、节奏平缓，适合第一次布防。',
+      path: [
+        { x: -50, y: 120 }, { x: 200, y: 120 }, { x: 200, y: 440 },
+        { x: 440, y: 440 }, { x: 440, y: 200 }, { x: 680, y: 200 },
+        { x: 680, y: 520 }, { x: 920, y: 520 }, { x: 920, y: 280 },
+        { x: 1010, y: 280 }
+      ],
+      start: { x: 10, y: 120 },
+      core: { x: 942, y: 280 },
+      startingGold: 300,
+      startingLives: 20,
+      intermissionTime: 12,
+      earlyBonusRate: 2,
+      clearBonusBase: 24,
+      clearBonusStep: 6,
+      hpGrowth: 0.13,
+      waves: FOREST_WAVES,
+      theme: THEMES.forest
+    },
+    {
+      id: 'volcano',
+      order: 2,
+      title: '熔火裂谷',
+      subtitle: '炽焰回廊',
+      difficulty: '进阶',
+      difficultyKey: 'normal',
+      tag: '',
+      description: '炽热的裂谷中，熔傀与赤晶卫结成重装纵队。回旋的熔岩小径，需要减速与爆破配合。',
+      path: [
+        { x: -50, y: 520 }, { x: 200, y: 520 }, { x: 200, y: 200 },
+        { x: 360, y: 200 }, { x: 360, y: 440 }, { x: 600, y: 440 },
+        { x: 600, y: 120 }, { x: 760, y: 120 }, { x: 760, y: 360 },
+        { x: 920, y: 360 }, { x: 1010, y: 360 }
+      ],
+      start: { x: 10, y: 520 },
+      core: { x: 942, y: 360 },
+      startingGold: 330,
+      startingLives: 18,
+      intermissionTime: 12,
+      earlyBonusRate: 2,
+      clearBonusBase: 28,
+      clearBonusStep: 6,
+      hpGrowth: 0.13,
+      waves: VOLCANO_WAVES,
+      theme: THEMES.volcano,
+      enemyFlavor: {
+        wisp: { name: '烬灵', description: '在熔岩边游荡的火灵', color: '#ffc46b' },
+        runner: { name: '火羽', description: '拖着火星的疾行者', color: '#ff7f6e' },
+        brute: { name: '熔傀', description: '从火山岩中苏醒的重装傀儡', color: '#e0a06b' },
+        shield: { name: '赤晶卫', description: '灼热晶甲减免每次伤害', color: '#ff8585' },
+        boss: { name: '熔核巨像', description: '熔火裂谷的炎心之主', color: '#ff5c45' }
+      }
+    },
+    {
+      id: 'glacier',
+      order: 3,
+      title: '霜渊极境',
+      subtitle: '极寒终局',
+      difficulty: '挑战',
+      difficultyKey: 'hard',
+      tag: '',
+      description: '冰封极境中，18 波敌潮层层压境。长路多弯、敌群密集，霜渊女皇在最后等你。',
+      path: [
+        { x: -50, y: 120 }, { x: 120, y: 120 }, { x: 120, y: 360 },
+        { x: 280, y: 360 }, { x: 280, y: 120 }, { x: 520, y: 120 },
+        { x: 520, y: 520 }, { x: 680, y: 520 }, { x: 680, y: 200 },
+        { x: 840, y: 200 }, { x: 840, y: 440 }, { x: 1010, y: 440 }
+      ],
+      start: { x: 10, y: 120 },
+      core: { x: 942, y: 440 },
+      startingGold: 360,
+      startingLives: 16,
+      intermissionTime: 10,
+      earlyBonusRate: 2,
+      clearBonusBase: 32,
+      clearBonusStep: 7,
+      hpGrowth: 0.12,
+      waves: GLACIER_WAVES,
+      theme: THEMES.glacier,
+      enemyFlavor: {
+        wisp: { name: '霜魂', description: '在冰原上游荡的寒灵', color: '#c2a6ff' },
+        runner: { name: '冰刃', description: '速度极快的寒冰刺客', color: '#86f0ff' },
+        brute: { name: '雪傀', description: '披着厚甲的冰原傀儡', color: '#c9d6e8' },
+        shield: { name: '冰晶卫', description: '寒晶护体，减免每次伤害', color: '#78aaff' },
+        boss: { name: '霜渊女皇', description: '永冻深渊的主宰', color: '#d8a6ff' }
       }
     }
-    events.sort((a, b) => a.time - b.time);
-    return events;
-  }
+  ];
 
-  function getWavePreview(waveIndex) {
-    const wave = WAVES[waveIndex];
-    if (!wave) return [];
-    const counts = new Map();
-    for (const group of wave.groups) {
-      counts.set(group.type, (counts.get(group.type) || 0) + group.count);
+  function resolveEnemyDefs(def) {
+    const out = {};
+    for (const id of ENEMY_ORDER) {
+      out[id] = Object.assign({}, ENEMIES[id], (def.enemyFlavor && def.enemyFlavor[id]) || {});
     }
-    return Array.from(counts, ([type, count]) => ({ type, count }));
+    return out;
   }
 
-  function getWaveTotal(waveIndex) {
-    const wave = WAVES[waveIndex];
-    if (!wave) return 0;
-    return wave.groups.reduce((sum, g) => sum + g.count, 0);
+  function buildLevelContext(def) {
+    const geometry = createGeometry(def.path);
+    const enemies = resolveEnemyDefs(def);
+    const waves = def.waves;
+    const hpMuls = waves.map((_, i) => 1 + i * def.hpGrowth);
+    const waveEvents = waves.map((wave, waveIndex) => {
+      const events = [];
+      for (const group of wave.groups) {
+        const enemyDef = enemies[group.type];
+        for (let i = 0; i < group.count; i++) {
+          events.push({
+            time: group.delay + i * group.interval,
+            type: group.type,
+            hp: Math.round(enemyDef.hp * hpMuls[waveIndex] * (group.hpFactor || 1))
+          });
+        }
+      }
+      events.sort((a, b) => a.time - b.time);
+      return events;
+    });
+    const wavePreviews = waves.map((wave) => {
+      const counts = new Map();
+      for (const group of wave.groups) {
+        counts.set(group.type, (counts.get(group.type) || 0) + group.count);
+      }
+      return Array.from(counts, ([type, count]) => ({ type, count }));
+    });
+    const waveTotals = wavePreviews.map(items => items.reduce((sum, item) => sum + item.count, 0));
+
+    return Object.assign({}, geometry, {
+      id: def.id,
+      order: def.order,
+      title: def.title,
+      subtitle: def.subtitle,
+      difficulty: def.difficulty,
+      difficultyKey: def.difficultyKey,
+      tag: def.tag,
+      description: def.description,
+      theme: def.theme,
+      start: def.start,
+      core: def.core,
+      startingGold: def.startingGold,
+      startingLives: def.startingLives,
+      intermissionTime: def.intermissionTime,
+      earlyBonusRate: def.earlyBonusRate,
+      clearBonusBase: def.clearBonusBase,
+      clearBonusStep: def.clearBonusStep,
+      hpGrowth: def.hpGrowth,
+      waves, enemies, hpMuls, waveEvents, wavePreviews, waveTotals,
+      getWaveEvents(index) {
+        const ev = waveEvents[index];
+        return ev ? ev.map(item => Object.assign({}, item)) : [];
+      },
+      getWavePreview(index) {
+        const pv = wavePreviews[index];
+        return pv ? pv.map(item => Object.assign({}, item)) : [];
+      },
+      getWaveTotal(index) { return waveTotals[index] || 0; },
+      getClearBonus(index) { return def.clearBonusBase + index * def.clearBonusStep; },
+      getEarlyBonus(secondsLeft) { return Math.ceil(Math.max(0, secondsLeft)) * def.earlyBonusRate; },
+      isBuildable(tileIndex) { return !!geometry.buildableByIndex[tileIndex]; }
+    });
   }
 
-  function getClearBonus(waveIndex) {
-    return 24 + waveIndex * 6;
+  const LEVEL_CONTEXTS = LEVELS.map(buildLevelContext);
+  const LEVEL_BY_ID = Object.create(null);
+  for (const ctx of LEVEL_CONTEXTS) LEVEL_BY_ID[ctx.id] = ctx;
+  const DEFAULT_LEVEL_ID = 'forest';
+
+  function getLevelContext(id) {
+    return LEVEL_BY_ID[id] || LEVEL_BY_ID[DEFAULT_LEVEL_ID];
   }
+
+  function resolveLevelContext(level) {
+    if (level && typeof level === 'object' && level.waves && level.pathPoints) return level;
+    if (typeof level === 'string') return getLevelContext(level);
+    return getLevelContext(DEFAULT_LEVEL_ID);
+  }
+
+  // 兼容旧接口：未指定关卡时默认使用「星雾林地」
+  const DEFAULT_CONTEXT = getLevelContext(DEFAULT_LEVEL_ID);
+  const WAVES = DEFAULT_CONTEXT.waves;
+  const PATH_POINTS = DEFAULT_CONTEXT.pathPoints;
+  const PATH_SEGMENTS = DEFAULT_CONTEXT.pathSegments;
+  const PATH_LENGTH = DEFAULT_CONTEXT.pathLength;
+  const BUILDABLE = DEFAULT_CONTEXT.buildable;
+  const BUILDABLE_BY_INDEX = DEFAULT_CONTEXT.buildableByIndex;
+  const pointAtDistance = DEFAULT_CONTEXT.pointAtDistance;
+  const distanceToPath = DEFAULT_CONTEXT.distanceToPath;
+  function isBuildable(tileIndex) { return !!DEFAULT_CONTEXT.buildableByIndex[tileIndex]; }
+  function getWaveHpMul(waveIndex) { return DEFAULT_CONTEXT.hpMuls[waveIndex] || 1; }
+  function getWaveEvents(waveIndex) { return DEFAULT_CONTEXT.getWaveEvents(waveIndex); }
+  function getWavePreview(waveIndex) { return DEFAULT_CONTEXT.getWavePreview(waveIndex); }
+  function getWaveTotal(waveIndex) { return DEFAULT_CONTEXT.getWaveTotal(waveIndex); }
+  function getClearBonus(waveIndex) { return DEFAULT_CONTEXT.getClearBonus(waveIndex); }
 
   /* ------------------------------------------------------------------ */
   /* 小工具                                                              */
@@ -417,13 +939,15 @@
   /* ------------------------------------------------------------------ */
 
   class Engine {
-    constructor() {
+    constructor(level) {
+      this.context = resolveLevelContext(level);
       this.reset();
     }
 
     reset() {
-      this.gold = STARTING_GOLD;
-      this.lives = STARTING_LIVES;
+      const ctx = this.context;
+      this.gold = ctx.startingGold;
+      this.lives = ctx.startingLives;
       this.score = 0;
       this.waveIndex = 0;
       this.wavesCleared = 0;
@@ -432,7 +956,7 @@
       this.spawnCursor = 0;
       this.spawnEvents = [];
       this.intermissionLeft = 0;
-      this.intermissionTotal = INTERMISSION_TIME;
+      this.intermissionTotal = ctx.intermissionTime;
       this.enemies = [];
       this.towers = [];
       this.projectiles = [];
@@ -460,7 +984,7 @@
 
     getEarlyBonus() {
       if (this.phase !== 'intermission') return 0;
-      return Math.ceil(Math.max(0, this.intermissionLeft)) * EARLY_CALL_BONUS_PER_SEC;
+      return this.context.getEarlyBonus(this.intermissionLeft);
     }
 
     startWave() {
@@ -480,7 +1004,7 @@
       this.phase = 'wave';
       this.waveTime = 0;
       this.spawnCursor = 0;
-      this.spawnEvents = getWaveEvents(index);
+      this.spawnEvents = this.context.getWaveEvents(index);
       this.intermissionLeft = 0;
       this.emit('waveStart', { index, bonus: bonus || 0 });
       return { ok: true, index, bonus: bonus || 0 };
@@ -512,7 +1036,7 @@
         this.emit('deny', { reason: 'ended' });
         return { ok: false, reason: 'ended' };
       }
-      const tile = BUILDABLE_BY_INDEX[tileIndex];
+      const tile = this.context.buildableByIndex[tileIndex];
       if (!tile) {
         this.emit('deny', { reason: 'invalid' });
         return { ok: false, reason: 'invalid' };
@@ -632,9 +1156,9 @@
     }
 
     spawnEnemy(event) {
-      const def = ENEMIES[event.type];
+      const def = this.context.enemies[event.type];
       if (!def) return;
-      const start = pointAtDistance(0);
+      const start = this.context.pointAtDistance(0);
       const enemy = {
         id: this.nextEnemyId++,
         type: event.type,
@@ -670,12 +1194,12 @@
         }
         const slow = this.time < enemy.slowUntil ? enemy.slowPct : 0;
         enemy.dist += enemy.speed * (1 - slow) * dt;
-        if (enemy.dist >= PATH_LENGTH) {
+        if (enemy.dist >= this.context.pathLength) {
           this.leakEnemy(enemy);
           continue;
         }
-        const p = pointAtDistance(enemy.dist);
-        const ahead = pointAtDistance(Math.min(PATH_LENGTH, enemy.dist + 3));
+        const p = this.context.pointAtDistance(enemy.dist);
+        const ahead = this.context.pointAtDistance(Math.min(this.context.pathLength, enemy.dist + 3));
         enemy.x = p.x;
         enemy.y = p.y;
         enemy.angle = Math.atan2(ahead.y - p.y, ahead.x - p.x);
@@ -894,14 +1418,14 @@
       if (this.enemies.some(e => e.alive)) return;
 
       const index = this.waveIndex;
-      const bonus = getClearBonus(index);
+      const bonus = this.context.getClearBonus(index);
       this.lastClearBonus = bonus;
       this.gold += bonus;
       this.score += 40 + index * 10;
       this.wavesCleared += 1;
       this.emit('waveClear', { index, bonus, score: this.score });
 
-      if (this.wavesCleared >= WAVES.length) {
+      if (this.wavesCleared >= this.context.waves.length) {
         this.phase = 'victory';
         const finalBonus = this.lives * 50;
         this.score += finalBonus;
@@ -912,8 +1436,8 @@
       } else {
         this.waveIndex = this.wavesCleared;
         this.phase = 'intermission';
-        this.intermissionTotal = INTERMISSION_TIME;
-        this.intermissionLeft = INTERMISSION_TIME;
+        this.intermissionTotal = this.context.intermissionTime;
+        this.intermissionLeft = this.context.intermissionTime;
         this.spawnEvents = [];
       }
     }
@@ -922,6 +1446,7 @@
   return {
     TAU, WORLD, PATH_POINTS, PATH_SEGMENTS, PATH_LENGTH, BUILDABLE, BUILDABLE_BY_INDEX,
     TOWERS, TOWER_ORDER, ENEMIES, ENEMY_ORDER, WAVES, MAX_LEVEL,
+    THEMES, LEVELS, LEVEL_CONTEXTS, DEFAULT_LEVEL_ID, getLevelContext,
     STARTING_GOLD, STARTING_LIVES, INTERMISSION_TIME, EARLY_CALL_BONUS_PER_SEC,
     SELL_RATE, CHAIN_RANGE, CHAIN_FALLOFF,
     pointAtDistance, distanceToPath, tileIndexFromPoint, isBuildable,

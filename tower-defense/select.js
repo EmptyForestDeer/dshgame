@@ -1,0 +1,277 @@
+/* 星野守卫 · 关卡选择页 */
+(function () {
+  'use strict';
+
+  const TD = window.TD;
+  if (!TD) return;
+
+  const grid = document.getElementById('levelGrid');
+  const progressEl = document.querySelector('.select-progress');
+  const progressText = document.getElementById('progressText');
+  const progressBar = document.getElementById('progressBar');
+  const progressNote = document.getElementById('progressNote');
+
+  const BEST_PREFIX = 'starwatch.best.v2.';
+  const CLEARED_PREFIX = 'starwatch.cleared.v2.';
+  const LEGACY_BEST = 'starwatch.best.v1';
+
+  const DIFFICULTY = {
+    easy: { color: '#6ce8c4', rgb: '108,232,196' },
+    normal: { color: '#ffad5c', rgb: '255,173,92' },
+    hard: { color: '#ff8fa3', rgb: '255,143,163' }
+  };
+
+  function storageGet(key) {
+    try { return window.localStorage.getItem(key); } catch (err) { return null; }
+  }
+  function storageSet(key, value) {
+    try { window.localStorage.setItem(key, String(value)); } catch (err) { /* ignore */ }
+  }
+
+  function readBest(levelId) {
+    let best = parseInt(storageGet(BEST_PREFIX + levelId), 10);
+    if ((!Number.isFinite(best) || best <= 0) && levelId === TD.DEFAULT_LEVEL_ID) {
+      const legacy = parseInt(storageGet(LEGACY_BEST), 10);
+      if (Number.isFinite(legacy) && legacy > 0) {
+        best = legacy;
+        storageSet(BEST_PREFIX + levelId, best);
+      }
+    }
+    return Number.isFinite(best) && best > 0 ? best : 0;
+  }
+
+  function isCleared(levelId) {
+    return storageGet(CLEARED_PREFIX + levelId) === '1';
+  }
+
+  function withAlpha(hex, alpha) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+  }
+
+  function roundRectPath(c, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr);
+    c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr);
+    c.arcTo(x, y, x + w, y, rr);
+    c.closePath();
+  }
+
+  function drawPreview(canvas, level) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = 480, h = 320;
+    const s = w / TD.WORLD.width;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const theme = level.theme;
+    const base = c.createLinearGradient(0, 0, w, h);
+    base.addColorStop(0, theme.bg[0]);
+    base.addColorStop(0.5, theme.bg[1]);
+    base.addColorStop(1, theme.bg[2]);
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+
+    for (const glow of theme.glows) {
+      const gx = glow[0] * s, gy = glow[1] * s, gr = glow[2] * s;
+      const rg = c.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      rg.addColorStop(0, glow[3]);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = rg;
+      c.beginPath();
+      c.arc(gx, gy, gr, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // 可建造格位
+    for (const tile of level.buildable) {
+      roundRectPath(c, (tile.x - 30) * s, (tile.y - 30) * s, 60 * s, 60 * s, 7);
+      c.fillStyle = withAlpha(theme.accent, 0.075);
+      c.fill();
+      c.strokeStyle = withAlpha(theme.accent, 0.17);
+      c.lineWidth = 1;
+      c.stroke();
+    }
+
+    // 路线
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    function trace() {
+      c.beginPath();
+      c.moveTo(level.pathPoints[0].x * s, level.pathPoints[0].y * s);
+      for (let i = 1; i < level.pathPoints.length; i++) {
+        c.lineTo(level.pathPoints[i].x * s, level.pathPoints[i].y * s);
+      }
+    }
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0.45)';
+    c.shadowBlur = 8;
+    c.shadowOffsetY = 3;
+    c.lineWidth = 78 * s;
+    c.strokeStyle = theme.roadShadow;
+    trace();
+    c.stroke();
+    c.restore();
+
+    c.lineWidth = 78 * s;
+    c.strokeStyle = theme.roadEdge;
+    trace();
+    c.stroke();
+    c.lineWidth = 70 * s;
+    c.strokeStyle = theme.roadOuter;
+    trace();
+    c.stroke();
+    const roadGrad = c.createLinearGradient(0, 0, w, h);
+    roadGrad.addColorStop(0, theme.roadA);
+    roadGrad.addColorStop(0.5, theme.roadB);
+    roadGrad.addColorStop(1, theme.roadC);
+    c.lineWidth = 62 * s;
+    c.strokeStyle = roadGrad;
+    trace();
+    c.stroke();
+
+    c.save();
+    c.setLineDash([1, 8]);
+    c.lineWidth = 1.1;
+    c.strokeStyle = theme.dash;
+    trace();
+    c.stroke();
+    c.restore();
+
+    // 入口辉光
+    const sx = level.start.x * s, sy = level.start.y * s;
+    const sg = c.createRadialGradient(sx, sy, 0, sx, sy, 30);
+    sg.addColorStop(0, theme.portalGlow);
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = sg;
+    c.beginPath();
+    c.arc(sx, sy, 30, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = theme.portalStroke;
+    c.lineWidth = 1.4;
+    c.setLineDash([3, 4]);
+    c.beginPath();
+    c.arc(sx, sy, 14, 0, Math.PI * 2);
+    c.stroke();
+    c.setLineDash([]);
+
+    // 终点星核
+    const cx = level.core.x * s, cy = level.core.y * s;
+    const cg = c.createRadialGradient(cx, cy, 0, cx, cy, 36);
+    cg.addColorStop(0, withAlpha(theme.coreColor, 0.5));
+    cg.addColorStop(0.45, withAlpha(theme.coreColor, 0.16));
+    cg.addColorStop(1, withAlpha(theme.coreColor, 0));
+    c.fillStyle = cg;
+    c.beginPath();
+    c.arc(cx, cy, 36, 0, Math.PI * 2);
+    c.fill();
+    c.save();
+    c.translate(cx, cy);
+    c.shadowColor = theme.coreColor;
+    c.shadowBlur = 10;
+    c.fillStyle = theme.coreColor;
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? 3.2 : 9;
+      const a = i * Math.PI / 4;
+      if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    c.closePath();
+    c.fill();
+    c.restore();
+
+    // 下沿渐隐，方便叠放徽标
+    const fade = c.createLinearGradient(0, h * 0.62, 0, h);
+    fade.addColorStop(0, 'rgba(4,12,18,0)');
+    fade.addColorStop(1, 'rgba(4,12,18,0.38)');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, w, h);
+  }
+
+  function cardMarkup(level) {
+    const theme = level.theme;
+    const diff = DIFFICULTY[level.difficultyKey] || DIFFICULTY.easy;
+    const best = readBest(level.id);
+    const cleared = isCleared(level.id);
+    const recordState = cleared ? '已通关' : best > 0 ? '挑战中' : '尚未挑战';
+    const bestText = best > 0 ? best.toLocaleString('zh-CN') : '—';
+    return `
+      <a class="level-card${cleared ? ' is-cleared' : ''}" href="game.html?level=${encodeURIComponent(level.id)}"
+        data-level="${level.id}"
+        style="--lv:${theme.accent};--lv-rgb:${theme.accentRgb};--dc:${diff.color};--dc-rgb:${diff.rgb}"
+        aria-label="${level.title}，${level.difficulty}，${level.waves.length} 波，${recordState}，最高分 ${best}。进入关卡">
+        <div class="level-card-top">
+          <span class="level-order">0${level.order}</span>
+          <span class="level-difficulty">${level.difficulty}</span>
+          <span class="level-tag${level.tag ? '' : ' is-empty'}"${level.tag ? '' : ' aria-hidden="true"'}>${level.tag || '推荐'}</span>
+        </div>
+        <div class="level-thumb-wrap">
+          <canvas class="level-thumb" width="480" height="320" role="img" aria-label="${level.title}路线预览"></canvas>
+          <span class="thumb-badge"><i></i>路线预览</span>
+        </div>
+        <div class="level-card-body">
+          <div class="level-title-row">
+            <h2>${level.title}</h2>
+            <span class="level-subtitle">${level.subtitle}</span>
+          </div>
+          <p class="level-desc">${level.description}</p>
+          <dl class="level-stats">
+            <div><dt>波次</dt><dd>${level.waves.length}</dd></div>
+            <div><dt>初始星币</dt><dd>${level.startingGold}</dd></div>
+            <div><dt>星核</dt><dd>${level.startingLives}</dd></div>
+          </dl>
+          <div class="level-boss">
+            <span>最终首领</span>
+            <strong>${level.enemies.boss.name}</strong>
+          </div>
+          <div class="level-record">
+            <span class="record-state">${recordState}</span>
+            <span class="record-best">最高分 <b>${bestText}</b></span>
+          </div>
+          <span class="level-cta">进入战场
+            <span class="cta-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </div>
+      </a>`;
+  }
+
+  function updateProgress() {
+    const levels = TD.LEVEL_CONTEXTS;
+    const clearedCount = levels.filter(level => isCleared(level.id)).length;
+    progressText.textContent = `${clearedCount} / ${levels.length}`;
+    progressBar.style.width = `${levels.length ? (clearedCount / levels.length) * 100 : 0}%`;
+    progressEl.classList.toggle('is-complete', clearedCount === levels.length);
+    if (clearedCount === levels.length) {
+      progressNote.textContent = '三张地图全部通关，星野重归宁静';
+    } else if (clearedCount === 0) {
+      progressNote.textContent = '挑一张地图，开始守护';
+    } else {
+      progressNote.textContent = `已通关 ${clearedCount} 张地图，继续守住下一片星野`;
+    }
+  }
+
+  function renderPage() {
+    const levels = TD.LEVEL_CONTEXTS;
+    grid.innerHTML = levels.map(cardMarkup).join('');
+    for (const card of grid.querySelectorAll('.level-card')) {
+      const level = TD.getLevelContext(card.dataset.level);
+      const canvas = card.querySelector('.level-thumb');
+      if (level && canvas) drawPreview(canvas, level);
+    }
+    updateProgress();
+  }
+
+  renderPage();
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) renderPage();
+  });
+})();

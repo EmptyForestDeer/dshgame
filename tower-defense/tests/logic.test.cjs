@@ -22,6 +22,45 @@ function tickUntil(engine, predicate, maxSeconds) {
   throw new Error('tickUntil: 条件在时限内未满足');
 }
 
+function playPlan(levelId, plan) {
+  const e = new TD.Engine(levelId);
+  let pi = 0;
+  let lastCleared = 0;
+  let guard = 0;
+
+  function tryBuy() {
+    while (pi < plan.length) {
+      const a = plan[pi];
+      let r;
+      if (a[0] === 'build') {
+        r = e.buildTower(a[1], a[2]);
+      } else {
+        const t = e.towerAtTile(a[2]);
+        if (!t) { pi++; continue; }
+        r = e.upgradeTower(t.id);
+      }
+      if (r.ok) { pi++; continue; }
+      if (r.reason === 'gold' || r.reason === 'maxLevel') break;
+      throw new Error('计划执行失败：' + JSON.stringify({ a, r }));
+    }
+  }
+
+  tryBuy();
+  e.startWave();
+  while (e.phase !== 'victory' && e.phase !== 'defeat' && guard < 80000) {
+    e.tick(DT);
+    guard++;
+    if (e.wavesCleared !== lastCleared) {
+      lastCleared = e.wavesCleared;
+      if (e.phase === 'intermission') {
+        tryBuy();
+        e.startWave();
+      }
+    }
+  }
+  return e;
+}
+
 test('路径长度与采样点', () => {
   assert.equal(TD.PATH_LENGTH, 2180);
   const start = TD.pointAtDistance(0);
@@ -289,4 +328,113 @@ test('完整 12 波：合理布防与升级可以通关', () => {
   const timeAtVictory = e.time;
   e.tick(2);
   assert.equal(e.time, timeAtVictory);
+});
+
+test('三张地图拥有各自独立的路径、资源、首领与波次', () => {
+  assert.equal(TD.LEVEL_CONTEXTS.length, 3);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.id), ['forest', 'volcano', 'glacier']);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.title), ['星雾林地', '熔火裂谷', '霜渊极境']);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.waves.length), [12, 15, 18]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.startingGold), [300, 330, 360]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.startingLives), [20, 18, 16]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.intermissionTime), [12, 12, 10]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.buildable.length), [70, 70, 66]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.pathLength), [2180, 2180, 2500]);
+  assert.equal(TD.LEVEL_CONTEXTS[0].enemies.boss.name, '渊主');
+  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.boss.name, '熔核巨像');
+  assert.equal(TD.LEVEL_CONTEXTS[2].enemies.boss.name, '霜渊女皇');
+  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.wisp.name, '烬灵');
+  assert.equal(TD.LEVEL_CONTEXTS[2].enemies.runner.name, '冰刃');
+  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.boss.color, '#ff5c45');
+  assert.notDeepEqual(TD.LEVEL_CONTEXTS[0].pathPoints, TD.LEVEL_CONTEXTS[1].pathPoints);
+  assert.notDeepEqual(TD.LEVEL_CONTEXTS[1].pathPoints, TD.LEVEL_CONTEXTS[2].pathPoints);
+  assert.equal(TD.getLevelContext('unknown').id, 'forest');
+  assert.equal(new TD.Engine().context.id, 'forest');
+  assert.equal(new TD.Engine('volcano').gold, 330);
+  assert.equal(new TD.Engine(TD.getLevelContext('glacier')).lives, 16);
+});
+
+test('每张地图的路径、可建造格位与波次数据自洽', () => {
+  for (const ctx of TD.LEVEL_CONTEXTS) {
+    const start = ctx.pointAtDistance(0);
+    const end = ctx.pointAtDistance(ctx.pathLength);
+    assert.deepEqual({ x: start.x, y: start.y }, ctx.pathPoints[0]);
+    assert.deepEqual({ x: end.x, y: end.y }, ctx.pathPoints[ctx.pathPoints.length - 1]);
+    for (const tile of ctx.buildable) {
+      assert.ok(ctx.distanceToPath(tile.x, tile.y) >= 56);
+      assert.equal(ctx.isBuildable(tile.index), true);
+      assert.equal(ctx.buildableByIndex[tile.index], tile);
+    }
+    for (let i = 0; i < ctx.waves.length; i++) {
+      const events = ctx.getWaveEvents(i);
+      assert.equal(events.length, ctx.getWaveTotal(i));
+      assert.equal(events.length, ctx.waveTotals[i]);
+      for (let j = 1; j < events.length; j++) assert.ok(events[j].time >= events[j - 1].time);
+      const previewTotal = ctx.getWavePreview(i).reduce((sum, item) => sum + item.count, 0);
+      assert.equal(previewTotal, events.length);
+      assert.ok(events.every(ev => ev.hp > 0));
+      assert.ok(ctx.getClearBonus(i) > 0);
+      assert.ok(ctx.getWaveEvents(i).length === events.length);
+    }
+    const finalEvents = ctx.getWaveEvents(ctx.waves.length - 1);
+    const boss = finalEvents.find(ev => ev.type === 'boss');
+    assert.ok(boss, ctx.id + ' 最后一波应该有首领');
+    assert.ok(boss.hp > 3000);
+    assert.equal(ctx.getEarlyBonus(10), 20);
+  }
+});
+
+test('熔火裂谷：15 波完整通关回归', () => {
+  const plan = [
+    ['build', 'arrow', 61], ['build', 'frost', 63], ['build', 'cannon', 51],
+    ['up', 'arrow', 61], ['build', 'arrow', 39], ['up', 'frost', 63],
+    ['build', 'tesla', 44], ['up', 'cannon', 51], ['build', 'cannon', 46],
+    ['up', 'arrow', 61], ['up', 'frost', 63], ['up', 'cannon', 51], ['up', 'arrow', 39],
+    ['up', 'tesla', 44], ['build', 'arrow', 54], ['up', 'cannon', 46],
+    ['up', 'arrow', 54], ['up', 'tesla', 44], ['up', 'cannon', 46], ['up', 'arrow', 54],
+    ['build', 'cannon', 32], ['up', 'cannon', 32], ['up', 'cannon', 32], ['up', 'arrow', 39]
+  ];
+  const e = playPlan('volcano', plan);
+  assert.equal(e.phase, 'victory');
+  assert.equal(e.wavesCleared, 15);
+  assert.ok(e.lives > 0);
+  assert.equal(e.bossKills, 1);
+  assert.equal(e.context.id, 'volcano');
+  assert.equal(e.events.filter(ev => ev.type === 'waveClear').length, 15);
+});
+
+test('霜渊极境：18 波完整通关回归', () => {
+  const plan = [
+    ['build', 'arrow', 38], ['build', 'frost', 26], ['build', 'cannon', 28],
+    ['up', 'arrow', 38], ['build', 'arrow', 43], ['up', 'frost', 26],
+    ['build', 'tesla', 55], ['up', 'cannon', 28], ['build', 'cannon', 67],
+    ['up', 'arrow', 38], ['up', 'frost', 26], ['up', 'cannon', 28], ['up', 'arrow', 43],
+    ['up', 'tesla', 55], ['build', 'arrow', 57], ['up', 'cannon', 67],
+    ['up', 'arrow', 57], ['up', 'tesla', 55], ['up', 'cannon', 67], ['up', 'arrow', 57],
+    ['build', 'cannon', 45], ['up', 'cannon', 45], ['up', 'cannon', 45], ['up', 'arrow', 43],
+    ['build', 'arrow', 29], ['up', 'arrow', 29], ['up', 'arrow', 29]
+  ];
+  const e = playPlan('glacier', plan);
+  assert.equal(e.phase, 'victory');
+  assert.equal(e.wavesCleared, 18);
+  assert.ok(e.lives > 0);
+  assert.equal(e.bossKills, 1);
+  assert.equal(e.context.id, 'glacier');
+  assert.equal(e.events.filter(ev => ev.type === 'waveClear').length, 18);
+});
+
+test('其他地图上的非法格位与初始资源使用关卡上下文', () => {
+  const e = new TD.Engine('volcano');
+  assert.equal(e.gold, 330);
+  assert.equal(e.buildTower('arrow', 20).reason, 'invalid');
+  assert.equal(e.buildTower('arrow', 61).ok, true);
+  assert.equal(e.gold, 260);
+  e.startWave();
+  tickUntil(e, x => x.phase === 'intermission', 60);
+  assert.equal(e.intermissionLeft, 12);
+  const g = new TD.Engine('glacier');
+  g.startWave();
+  tickUntil(g, x => x.phase === 'intermission', 60);
+  assert.equal(g.intermissionLeft, 10);
+  assert.equal(g.getEarlyBonus(), 20);
 });

@@ -57,7 +57,7 @@ body::before {
 }
 
 button { font: inherit; }
-button:focus-visible, canvas:focus-visible {
+button:focus-visible, a:focus-visible, canvas:focus-visible {
   outline: 2px solid var(--mint);
   outline-offset: 3px;
 }
@@ -114,6 +114,24 @@ canvas:focus { outline: none; }
   line-height: 1.15;
   text-shadow: 0 0 26px rgba(108, 232, 196, 0.28);
 }
+.brand-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.level-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(108, 232, 196, 0.2);
+  background: rgba(108, 232, 196, 0.06);
+  color: var(--mint-soft);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.level-pill-dot { opacity: 0.45; }
+#levelDifficulty { color: var(--muted); font-weight: 500; }
 .brand-text p {
   margin: 4px 0 0;
   font-size: 9px;
@@ -191,6 +209,7 @@ canvas:focus { outline: none; }
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.16s ease;
   user-select: none;
+  text-decoration: none;
 }
 .icon-btn:hover { border-color: var(--line-strong); background: rgba(21, 46, 58, 0.9); color: var(--text); transform: translateY(-1px); }
 .icon-btn:active { transform: translateY(0); }
@@ -608,6 +627,7 @@ kbd {
   cursor: pointer;
   transition: transform 0.14s ease, filter 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
   white-space: nowrap;
+  text-decoration: none;
 }
 .btn:hover { filter: brightness(1.1); }
 .btn:active { transform: translateY(1px); }
