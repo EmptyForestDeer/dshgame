@@ -22,8 +22,8 @@ function tickUntil(engine, predicate, maxSeconds) {
   throw new Error('tickUntil: 条件在时限内未满足');
 }
 
-function playPlan(levelId, plan) {
-  const e = new TD.Engine(levelId);
+function playPlan(levelId, plan, options) {
+  const e = new TD.Engine(levelId, options);
   let pi = 0;
   let lastCleared = 0;
   let guard = 0;
@@ -330,28 +330,36 @@ test('完整 12 波：合理布防与升级可以通关', () => {
   assert.equal(e.time, timeAtVictory);
 });
 
-test('三张地图拥有各自独立的路径、资源、首领与波次', () => {
-  assert.equal(TD.LEVEL_CONTEXTS.length, 3);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.id), ['forest', 'volcano', 'glacier']);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.title), ['星雾林地', '熔火裂谷', '霜渊极境']);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.waves.length), [12, 15, 18]);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.startingGold), [300, 330, 360]);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.startingLives), [20, 18, 16]);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.intermissionTime), [12, 12, 10]);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.buildable.length), [70, 70, 66]);
-  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.pathLength), [2180, 2180, 2500]);
-  assert.equal(TD.LEVEL_CONTEXTS[0].enemies.boss.name, '渊主');
-  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.boss.name, '熔核巨像');
-  assert.equal(TD.LEVEL_CONTEXTS[2].enemies.boss.name, '霜渊女皇');
-  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.wisp.name, '烬灵');
-  assert.equal(TD.LEVEL_CONTEXTS[2].enemies.runner.name, '冰刃');
-  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.boss.color, '#ff5c45');
-  assert.notDeepEqual(TD.LEVEL_CONTEXTS[0].pathPoints, TD.LEVEL_CONTEXTS[1].pathPoints);
-  assert.notDeepEqual(TD.LEVEL_CONTEXTS[1].pathPoints, TD.LEVEL_CONTEXTS[2].pathPoints);
+test('六张地图拥有各自独立的路径、资源、首领与波次', () => {
+  assert.equal(TD.LEVEL_CONTEXTS.length, 6);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.id), ['forest', 'tide', 'volcano', 'moon', 'glacier', 'sky']);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.order), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.title), ['星雾林地', '潮汐浅湾', '熔火裂谷', '月蚀古堡', '霜渊极境', '苍穹星桥']);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.waves.length), [12, 14, 15, 16, 18, 20]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.startingGold), [300, 310, 330, 340, 360, 380]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.startingLives), [20, 20, 18, 18, 16, 16]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.intermissionTime), [12, 12, 12, 11, 10, 10]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.buildable.length), [70, 71, 70, 66, 66, 66]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.pathLength), [2180, 2100, 2180, 2500, 2500, 2500]);
+  assert.deepEqual(TD.LEVEL_CONTEXTS.map(c => c.enemies.boss.name), ['渊主', '潮汐巨妖', '熔核巨像', '夜魇伯爵', '霜渊女皇', '天穹龙帝']);
+  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.wisp.name, '水灵');
+  assert.equal(TD.LEVEL_CONTEXTS[1].enemies.runner.name, '潮刃');
+  assert.equal(TD.LEVEL_CONTEXTS[3].enemies.boss.name, '夜魇伯爵');
+  assert.equal(TD.LEVEL_CONTEXTS[3].enemies.runner.name, '影蝠');
+  assert.equal(TD.LEVEL_CONTEXTS[5].enemies.boss.name, '天穹龙帝');
+  assert.equal(TD.LEVEL_CONTEXTS[5].enemies.runner.name, '逐光');
+  assert.equal(TD.LEVEL_CONTEXTS[5].enemies.boss.color, '#ffcf6b');
+  for (let i = 0; i < TD.LEVEL_CONTEXTS.length; i++) {
+    for (let j = i + 1; j < TD.LEVEL_CONTEXTS.length; j++) {
+      assert.notDeepEqual(TD.LEVEL_CONTEXTS[i].pathPoints, TD.LEVEL_CONTEXTS[j].pathPoints);
+    }
+  }
   assert.equal(TD.getLevelContext('unknown').id, 'forest');
   assert.equal(new TD.Engine().context.id, 'forest');
+  assert.equal(new TD.Engine().mode, 'campaign');
   assert.equal(new TD.Engine('volcano').gold, 330);
   assert.equal(new TD.Engine(TD.getLevelContext('glacier')).lives, 16);
+  assert.equal(new TD.Engine('sky').gold, 380);
 });
 
 test('每张地图的路径、可建造格位与波次数据自洽', () => {
@@ -437,4 +445,120 @@ test('其他地图上的非法格位与初始资源使用关卡上下文', () =>
   tickUntil(g, x => x.phase === 'intermission', 60);
   assert.equal(g.intermissionLeft, 10);
   assert.equal(g.getEarlyBonus(), 20);
+});
+
+test('潮汐浅湾：14 波完整通关回归', () => {
+  const plan = [
+    ['build', 'arrow', 26], ['build', 'frost', 27], ['build', 'cannon', 29],
+    ['up', 'arrow', 26], ['build', 'arrow', 30], ['up', 'frost', 27],
+    ['build', 'tesla', 44], ['up', 'cannon', 29], ['build', 'cannon', 45],
+    ['up', 'arrow', 26], ['up', 'frost', 27], ['up', 'cannon', 29],
+    ['up', 'arrow', 30], ['up', 'tesla', 44], ['build', 'arrow', 63],
+    ['up', 'cannon', 45], ['up', 'arrow', 63], ['up', 'tesla', 44],
+    ['up', 'cannon', 45], ['up', 'arrow', 63], ['build', 'cannon', 62],
+    ['up', 'cannon', 62], ['up', 'cannon', 62], ['up', 'arrow', 30]
+  ];
+  const e = playPlan('tide', plan);
+  assert.equal(e.phase, 'victory');
+  assert.equal(e.wavesCleared, 14);
+  assert.ok(e.lives > 0);
+  assert.equal(e.bossKills, 1);
+  assert.equal(e.context.id, 'tide');
+  assert.equal(e.events.filter(ev => ev.type === 'waveClear').length, 14);
+});
+
+test('月蚀古堡：16 波完整通关回归', () => {
+  const plan = [
+    ['build', 'arrow', 26], ['build', 'frost', 27], ['build', 'cannon', 41],
+    ['up', 'arrow', 26], ['build', 'arrow', 53], ['up', 'frost', 27],
+    ['build', 'tesla', 55], ['up', 'cannon', 41], ['build', 'cannon', 58],
+    ['up', 'arrow', 26], ['up', 'frost', 27], ['up', 'cannon', 41],
+    ['up', 'arrow', 53], ['up', 'tesla', 55], ['build', 'arrow', 56],
+    ['up', 'cannon', 58], ['up', 'arrow', 56], ['up', 'tesla', 55],
+    ['up', 'cannon', 58], ['up', 'arrow', 56], ['build', 'cannon', 70],
+    ['up', 'cannon', 70], ['up', 'cannon', 70], ['up', 'arrow', 53]
+  ];
+  const e = playPlan('moon', plan);
+  assert.equal(e.phase, 'victory');
+  assert.equal(e.wavesCleared, 16);
+  assert.ok(e.lives > 0);
+  assert.equal(e.bossKills, 1);
+  assert.equal(e.context.id, 'moon');
+  assert.equal(e.events.filter(ev => ev.type === 'waveClear').length, 16);
+});
+
+test('苍穹星桥：20 波完整通关回归', () => {
+  const plan = [
+    ['build', 'arrow', 26], ['build', 'frost', 24], ['build', 'cannon', 40],
+    ['up', 'arrow', 26], ['build', 'arrow', 52], ['up', 'frost', 24],
+    ['build', 'tesla', 54], ['up', 'cannon', 40], ['build', 'cannon', 56],
+    ['up', 'arrow', 26], ['up', 'frost', 24], ['up', 'cannon', 40],
+    ['up', 'arrow', 52], ['up', 'tesla', 54], ['build', 'arrow', 58],
+    ['up', 'cannon', 56], ['up', 'arrow', 58], ['up', 'tesla', 54],
+    ['up', 'cannon', 56], ['up', 'arrow', 58], ['build', 'cannon', 46],
+    ['up', 'cannon', 46], ['up', 'cannon', 46], ['up', 'arrow', 52],
+    ['build', 'arrow', 64], ['up', 'arrow', 64], ['up', 'arrow', 64]
+  ];
+  const e = playPlan('sky', plan);
+  assert.equal(e.phase, 'victory');
+  assert.equal(e.wavesCleared, 20);
+  assert.ok(e.lives > 0);
+  assert.equal(e.bossKills, 1);
+  assert.equal(e.context.id, 'sky');
+  assert.equal(e.events.filter(ev => ev.type === 'waveClear').length, 20);
+});
+
+test('无尽模式：六张地图都会在战役波次后继续生成且首领每 5 轮出现', () => {
+  for (const ctx of TD.LEVEL_CONTEXTS) {
+    const e = new TD.Engine(ctx, { mode: 'endless' });
+    const base = ctx.waves.length;
+    assert.equal(e.mode, 'endless');
+    assert.equal(e.getMaxWaves(), Infinity);
+    assert.equal(e.getWaveName(0), ctx.waves[0].name);
+    assert.equal(e.getWaveName(base), '无尽试炼 · 第 1 轮');
+    assert.equal(e.getWaveName(base + 4), '无尽试炼 · 第 5 轮 · 首领');
+    assert.equal(e.getWaveName(base + 9), '无尽试炼 · 第 10 轮 · 首领');
+
+    const firstGenerated = e.getWaveEvents(base);
+    const bossWave = e.getWaveEvents(base + 4);
+    const laterBossWave = e.getWaveEvents(base + 9);
+    assert.equal(firstGenerated.length, e.getWaveTotal(base));
+    assert.equal(firstGenerated.length, e.getWavePreview(base).reduce((sum, item) => sum + item.count, 0));
+    assert.equal(bossWave.filter(ev => ev.type === 'boss').length, 1);
+    assert.ok(laterBossWave.some(ev => ev.type === 'boss'));
+    assert.ok(laterBossWave.find(ev => ev.type === 'boss').hp > bossWave.find(ev => ev.type === 'boss').hp);
+    assert.ok(e.getWaveTotal(base + 5) > e.getWaveTotal(base));
+
+    // 返回给调用方的数组是副本，不能被外部修改缓存
+    const copy = e.getWaveEvents(base);
+    copy[0].hp = -1;
+    assert.notEqual(e.getWaveEvents(base)[0].hp, -1);
+  }
+});
+
+test('无尽模式：潮汐浅湾可以越过 14 波继续到更多轮并最终结算', () => {
+  const plan = [
+    ['build', 'arrow', 26], ['build', 'frost', 27], ['build', 'cannon', 29],
+    ['up', 'arrow', 26], ['build', 'arrow', 30], ['up', 'frost', 27],
+    ['build', 'tesla', 44], ['up', 'cannon', 29], ['build', 'cannon', 45],
+    ['up', 'arrow', 26], ['up', 'frost', 27], ['up', 'cannon', 29],
+    ['up', 'arrow', 30], ['up', 'tesla', 44], ['build', 'arrow', 63],
+    ['up', 'cannon', 45], ['up', 'arrow', 63], ['up', 'tesla', 44],
+    ['up', 'cannon', 45], ['up', 'arrow', 63], ['build', 'cannon', 62],
+    ['up', 'cannon', 62], ['up', 'cannon', 62], ['up', 'arrow', 30]
+  ];
+  const e = playPlan('tide', plan, { mode: 'endless' });
+  assert.equal(e.phase, 'defeat');
+  assert.ok(e.wavesCleared > 14, '应该越过全部战役波次');
+  assert.equal(e.events.filter(ev => ev.type === 'victory').length, 0);
+  const starts = e.events.filter(ev => ev.type === 'waveStart');
+  assert.ok(starts.some(ev => ev.index >= 14));
+  const lastStart = starts[starts.length - 1];
+  assert.match(e.getWaveName(lastStart.index), /^无尽试炼/);
+  assert.ok(e.bossKills > 1, '无尽阶段还会遇到多个首领');
+  e.reset();
+  assert.equal(e.mode, 'endless');
+  assert.equal(e.phase, 'prep');
+  assert.equal(e.wavesCleared, 0);
+  assert.equal(e.getMaxWaves(), Infinity);
 });

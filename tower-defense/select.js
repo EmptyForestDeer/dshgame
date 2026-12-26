@@ -10,10 +10,18 @@
   const progressText = document.getElementById('progressText');
   const progressBar = document.getElementById('progressBar');
   const progressNote = document.getElementById('progressNote');
+  const progressLabel = document.getElementById('progressLabel');
+  const modeSwitch = document.getElementById('modeSwitch');
 
   const BEST_PREFIX = 'starwatch.best.v2.';
   const CLEARED_PREFIX = 'starwatch.cleared.v2.';
+  const ENDLESS_WAVE_PREFIX = 'starwatch.endless.wave.v1.';
+  const ENDLESS_SCORE_PREFIX = 'starwatch.endless.score.v1.';
   const LEGACY_BEST = 'starwatch.best.v1';
+  const initialMode = (() => {
+    try { return new URLSearchParams(window.location.search).get('mode'); } catch (err) { return null; }
+  })();
+  const state = { mode: initialMode === 'endless' ? 'endless' : 'campaign' };
 
   const DIFFICULTY = {
     easy: { color: '#6ce8c4', rgb: '108,232,196' },
@@ -42,6 +50,18 @@
 
   function isCleared(levelId) {
     return storageGet(CLEARED_PREFIX + levelId) === '1';
+  }
+
+  function readPositiveInt(key) {
+    const value = parseInt(storageGet(key), 10);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }
+
+  function readEndlessRecord(levelId) {
+    return {
+      wave: readPositiveInt(ENDLESS_WAVE_PREFIX + levelId),
+      score: readPositiveInt(ENDLESS_SCORE_PREFIX + levelId)
+    };
   }
 
   function withAlpha(hex, alpha) {
@@ -195,7 +215,7 @@
     c.fillRect(0, 0, w, h);
   }
 
-  function cardMarkup(level) {
+  function campaignCardMarkup(level) {
     const theme = level.theme;
     const diff = DIFFICULTY[level.difficultyKey] || DIFFICULTY.easy;
     const best = readBest(level.id);
@@ -204,7 +224,7 @@
     const bestText = best > 0 ? best.toLocaleString('zh-CN') : '—';
     return `
       <a class="level-card${cleared ? ' is-cleared' : ''}" href="game.html?level=${encodeURIComponent(level.id)}"
-        data-level="${level.id}"
+        data-level="${level.id}" data-mode="campaign"
         style="--lv:${theme.accent};--lv-rgb:${theme.accentRgb};--dc:${diff.color};--dc-rgb:${diff.rgb}"
         aria-label="${level.title}，${level.difficulty}，${level.waves.length} 波，${recordState}，最高分 ${best}。进入关卡">
         <div class="level-card-top">
@@ -244,14 +264,113 @@
       </a>`;
   }
 
+  function endlessCardMarkup(level) {
+    const theme = level.theme;
+    const diff = DIFFICULTY[level.difficultyKey] || DIFFICULTY.easy;
+    const record = readEndlessRecord(level.id);
+    const hasRecord = record.wave > 0 || record.score > 0;
+    const recordState = record.wave > 0 ? `最高波次 ${record.wave}` : record.score > 0 ? '已挑战' : '尚未挑战';
+    const bestText = record.score > 0 ? record.score.toLocaleString('zh-CN') : '—';
+    return `
+      <a class="level-card is-endless${hasRecord ? ' has-record' : ''}" href="game.html?level=${encodeURIComponent(level.id)}&mode=endless"
+        data-level="${level.id}" data-mode="endless"
+        style="--lv:${theme.accent};--lv-rgb:${theme.accentRgb};--dc:${diff.color};--dc-rgb:${diff.rgb}"
+        aria-label="${level.title}，无尽模式，${recordState}，最高分 ${record.score}。进入无尽试炼">
+        <div class="level-card-top">
+          <span class="level-order">0${level.order}</span>
+          <span class="level-difficulty">${level.difficulty}</span>
+          <span class="level-tag">无尽 ∞</span>
+        </div>
+        <div class="level-thumb-wrap">
+          <canvas class="level-thumb" width="480" height="320" role="img" aria-label="${level.title}无尽模式路线预览"></canvas>
+          <span class="thumb-badge"><i></i>无尽试炼</span>
+        </div>
+        <div class="level-card-body">
+          <div class="level-title-row">
+            <h2>${level.title}</h2>
+            <span class="level-subtitle">${level.subtitle}</span>
+          </div>
+          <p class="level-desc">${level.description}</p>
+          <dl class="level-stats">
+            <div><dt>波次</dt><dd>∞</dd></div>
+            <div><dt>初始星币</dt><dd>${level.startingGold}</dd></div>
+            <div><dt>星核</dt><dd>${level.startingLives}</dd></div>
+          </dl>
+          <div class="level-boss">
+            <span>最终首领</span>
+            <strong>${level.enemies.boss.name}</strong>
+          </div>
+          <div class="level-record">
+            <span class="record-state">${recordState}</span>
+            <span class="record-best">最高分 <b>${bestText}</b></span>
+          </div>
+          <span class="level-cta">进入无尽试炼
+            <span class="cta-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </span>
+        </div>
+      </a>`;
+  }
+
+  function cardMarkup(level) {
+    return state.mode === 'endless' ? endlessCardMarkup(level) : campaignCardMarkup(level);
+  }
+
+  function syncModeUI() {
+    if (!modeSwitch) return;
+    for (const tab of modeSwitch.querySelectorAll('.mode-tab')) {
+      const active = tab.dataset.mode === state.mode;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      tab.tabIndex = active ? 0 : -1;
+    }
+    document.title = state.mode === 'endless' ? '星野守卫 · 无尽模式' : '星野守卫 · 选择关卡';
+    grid.setAttribute('aria-label', state.mode === 'endless' ? '无尽模式关卡列表' : '战役关卡列表');
+  }
+
+  function updateModeUrl() {
+    try {
+      const url = new URL(window.location.href);
+      if (state.mode === 'endless') url.searchParams.set('mode', 'endless');
+      else url.searchParams.delete('mode');
+      window.history.replaceState(null, '', url.href);
+    } catch (err) { /* file:// 或受限环境忽略 */ }
+  }
+
+  function setMode(mode) {
+    const next = mode === 'endless' ? 'endless' : 'campaign';
+    if (next === state.mode) return;
+    state.mode = next;
+    updateModeUrl();
+    syncModeUI();
+    renderPage();
+  }
+
   function updateProgress() {
     const levels = TD.LEVEL_CONTEXTS;
+    const endless = state.mode === 'endless';
     const clearedCount = levels.filter(level => isCleared(level.id)).length;
+    progressEl.classList.toggle('is-endless', endless);
+    progressEl.classList.toggle('is-complete', !endless && clearedCount === levels.length);
+
+    if (endless) {
+      let bestWave = 0;
+      for (const level of levels) bestWave = Math.max(bestWave, readEndlessRecord(level.id).wave);
+      progressLabel.textContent = '无尽最佳';
+      progressText.textContent = bestWave > 0 ? `${bestWave} 波` : '—';
+      progressBar.style.width = `${Math.min(100, (bestWave / 50) * 100)}%`;
+      progressNote.textContent = bestWave > 0
+        ? `${levels.length} 张地图的最高无尽波次：第 ${bestWave} 波 · 每 5 轮迎来首领`
+        : '挑一张地图，挑战无尽敌潮 · 每 5 轮迎来首领';
+      return;
+    }
+
+    progressLabel.textContent = '守护进度';
     progressText.textContent = `${clearedCount} / ${levels.length}`;
     progressBar.style.width = `${levels.length ? (clearedCount / levels.length) * 100 : 0}%`;
-    progressEl.classList.toggle('is-complete', clearedCount === levels.length);
     if (clearedCount === levels.length) {
-      progressNote.textContent = '三张地图全部通关，星野重归宁静';
+      progressNote.textContent = `${levels.length} 张地图全部通关，星野重归宁静`;
     } else if (clearedCount === 0) {
       progressNote.textContent = '挑一张地图，开始守护';
     } else {
@@ -270,8 +389,34 @@
     updateProgress();
   }
 
+  if (modeSwitch) {
+    modeSwitch.addEventListener('click', (event) => {
+      const tab = event.target.closest('.mode-tab');
+      if (tab && tab.dataset.mode) setMode(tab.dataset.mode);
+    });
+    modeSwitch.addEventListener('keydown', (event) => {
+      const tabs = Array.from(modeSwitch.querySelectorAll('.mode-tab'));
+      const cur = tabs.indexOf(document.activeElement);
+      if (cur < 0) return;
+      let next = -1;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (cur + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (cur - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next >= 0) {
+        event.preventDefault();
+        setMode(tabs[next].dataset.mode);
+        tabs[next].focus();
+      }
+    });
+  }
+
+  syncModeUI();
   renderPage();
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) renderPage();
+    if (event.persisted) {
+      syncModeUI();
+      renderPage();
+    }
   });
 })();

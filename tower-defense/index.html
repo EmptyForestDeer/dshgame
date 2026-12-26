@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07131b">
-  <meta name="description" content="星野守卫：三张独立地图的浏览器塔防游戏。选择战场，建造防御塔，守卫星核直到最后一波。">
+  <meta name="description" content="星野守卫：六张独立地图的浏览器塔防游戏。战役模式逐波守关，无尽模式迎战无限敌潮，建造防御塔守卫星核。">
   <title>星野守卫 · 选择关卡</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="levels.css">
@@ -27,8 +27,8 @@
 
       <div class="select-progress" aria-label="守护进度">
         <div class="progress-copy">
-          <span>守护进度</span>
-          <strong id="progressText">0 / 3</strong>
+          <span id="progressLabel">守护进度</span>
+          <strong id="progressText">0 / 6</strong>
         </div>
         <div class="progress-track" aria-hidden="true"><span id="progressBar"></span></div>
         <span class="progress-note" id="progressNote">挑一张地图，开始守护</span>
@@ -39,13 +39,26 @@
       <section class="select-hero" aria-labelledby="selectTitle">
         <p class="hero-eyebrow">CHOOSE YOUR BATTLEFIELD</p>
         <h1 id="selectTitle">选择你的战场</h1>
-        <p class="hero-desc">三张地图，三种夜色。每一关都有独立的路线、敌潮与首领，<br class="hero-br">守住星核，直到最后一波。</p>
+        <p class="hero-desc">六张地图，六种夜色。在战役模式中逐波击退首领，或在无尽模式中迎战永不结束的敌潮，<br class="hero-br">守住星核，直到最后一刻。</p>
         <div class="hero-chips" aria-label="游戏概览">
-          <span class="hero-chip"><i class="chip-dot chip-mint"></i>3 张独立地图</span>
+          <span class="hero-chip"><i class="chip-dot chip-mint"></i>6 张独立地图</span>
           <span class="hero-chip"><i class="chip-dot chip-gold"></i>4 类防御塔 · 3 级升级</span>
-          <span class="hero-chip"><i class="chip-dot chip-violet"></i>12 / 15 / 18 波</span>
+          <span class="hero-chip"><i class="chip-dot chip-violet"></i>战役 12–20 波 + 无尽 ∞</span>
         </div>
       </section>
+
+      <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="选择游戏模式">
+        <button class="mode-tab is-active" type="button" role="tab" id="modeTabCampaign" aria-selected="true" aria-controls="levelGrid" data-mode="campaign">
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M6 21V4m0 .8h11l-2.2 3.8L17 12.4H6M4 21h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="mode-copy"><strong>战役模式</strong><small>逐波守关 · 击退最终首领</small></span>
+        </button>
+        <button class="mode-tab" type="button" role="tab" id="modeTabEndless" aria-selected="false" aria-controls="levelGrid" data-mode="endless">
+          <span class="mode-icon mode-icon-infinity" aria-hidden="true">∞</span>
+          <span class="mode-copy"><strong>无尽模式</strong><small>无限敌潮 · 刷新最佳波次</small></span>
+        </button>
+      </div>
 
       <section class="level-grid" id="levelGrid" aria-label="关卡列表"></section>
 
@@ -64,7 +77,7 @@
 
     <footer class="select-footer">
       <span>星野守卫 · 纯 Canvas 浏览器塔防</span>
-      <span class="footer-tip">最高分与通关记录保存在本机浏览器</span>
+      <span class="footer-tip">最高分、通关与无尽纪录保存在本机浏览器</span>
     </footer>
   </div>
 

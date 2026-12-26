@@ -621,6 +621,423 @@
     }
   ];
 
+  const TIDE_WAVES = [
+    {
+      name: '潮声初起',
+      groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
+    },
+    {
+      name: '浪影随行',
+      groups: [
+        { type: 'wisp', count: 8, interval: 0.70, delay: 0.2 },
+        { type: 'runner', count: 5, interval: 0.55, delay: 5.5 }
+      ]
+    },
+    {
+      name: '飞鱼跃浪',
+      groups: [
+        { type: 'runner', count: 10, interval: 0.42, delay: 0.3 },
+        { type: 'wisp', count: 8, interval: 0.70, delay: 4.2 }
+      ]
+    },
+    {
+      name: '礁傀浮现',
+      groups: [
+        { type: 'brute', count: 2, interval: 3.0, delay: 0.5 },
+        { type: 'wisp', count: 12, interval: 0.48, delay: 1.6 }
+      ]
+    },
+    {
+      name: '珊甲列阵',
+      groups: [
+        { type: 'runner', count: 12, interval: 0.34, delay: 0.2 },
+        { type: 'shield', count: 4, interval: 1.3, delay: 2.8 },
+        { type: 'wisp', count: 8, interval: 0.55, delay: 6.5 }
+      ]
+    },
+    {
+      name: '潮涌不息',
+      groups: [
+        { type: 'brute', count: 3, interval: 2.2, delay: 0.3 },
+        { type: 'shield', count: 5, interval: 1.1, delay: 2.0 },
+        { type: 'runner', count: 8, interval: 0.40, delay: 7.5 }
+      ]
+    },
+    {
+      name: '泡沫狂潮',
+      groups: [
+        { type: 'shield', count: 6, interval: 0.95, delay: 0.3 },
+        { type: 'wisp', count: 14, interval: 0.40, delay: 1.8 },
+        { type: 'runner', count: 10, interval: 0.33, delay: 6.4 }
+      ]
+    },
+    {
+      name: '漩涡回响',
+      groups: [
+        { type: 'brute', count: 4, interval: 1.9, delay: 0.3 },
+        { type: 'runner', count: 12, interval: 0.32, delay: 3.4 },
+        { type: 'shield', count: 6, interval: 0.90, delay: 6.0 }
+      ]
+    },
+    {
+      name: '碧浪压境',
+      groups: [
+        { type: 'shield', count: 8, interval: 0.80, delay: 0.3 },
+        { type: 'brute', count: 4, interval: 1.8, delay: 2.2 },
+        { type: 'wisp', count: 16, interval: 0.32, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '海妖之歌',
+      groups: [
+        { type: 'brute', count: 6, interval: 1.6, delay: 0.3 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 2.5 },
+        { type: 'shield', count: 8, interval: 0.80, delay: 5.0 },
+        { type: 'wisp', count: 16, interval: 0.34, delay: 9.0 }
+      ]
+    },
+    {
+      name: '潮汐风暴',
+      groups: [
+        { type: 'shield', count: 10, interval: 0.72, delay: 0.3 },
+        { type: 'brute', count: 6, interval: 1.5, delay: 2.2 },
+        { type: 'runner', count: 16, interval: 0.25, delay: 4.4 },
+        { type: 'wisp', count: 20, interval: 0.30, delay: 7.6 }
+      ]
+    },
+    {
+      name: '浅湾守卫',
+      groups: [
+        { type: 'brute', count: 7, interval: 1.5, delay: 0.3 },
+        { type: 'shield', count: 8, interval: 0.85, delay: 2.5 },
+        { type: 'runner', count: 16, interval: 0.30, delay: 6.0 },
+        { type: 'wisp', count: 16, interval: 0.35, delay: 8.5 }
+      ]
+    },
+    {
+      name: '万潮归一',
+      groups: [
+        { type: 'wisp', count: 24, interval: 0.30, delay: 0.3 },
+        { type: 'runner', count: 18, interval: 0.27, delay: 4.0 },
+        { type: 'shield', count: 10, interval: 0.75, delay: 7.0 },
+        { type: 'brute', count: 6, interval: 1.6, delay: 9.0 }
+      ]
+    },
+    {
+      name: '巨妖苏醒',
+      groups: [
+        { type: 'boss', count: 1, interval: 1, delay: 0.5 },
+        { type: 'brute', count: 4, interval: 2.2, delay: 2.9 },
+        { type: 'shield', count: 6, interval: 1.0, delay: 4.2 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 6.5 },
+        { type: 'wisp', count: 18, interval: 0.35, delay: 8.5 }
+      ]
+    }
+  ];
+
+  const MOON_WAVES = [
+    {
+      name: '暮钟低语',
+      groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
+    },
+    {
+      name: '幽火游荡',
+      groups: [
+        { type: 'wisp', count: 8, interval: 0.70, delay: 0.2 },
+        { type: 'runner', count: 5, interval: 0.55, delay: 5.5 }
+      ]
+    },
+    {
+      name: '影蝠掠过',
+      groups: [
+        { type: 'runner', count: 10, interval: 0.42, delay: 0.3 },
+        { type: 'wisp', count: 8, interval: 0.70, delay: 4.2 }
+      ]
+    },
+    {
+      name: '石像苏醒',
+      groups: [
+        { type: 'brute', count: 2, interval: 3.0, delay: 0.5 },
+        { type: 'wisp', count: 12, interval: 0.48, delay: 1.6 }
+      ]
+    },
+    {
+      name: '银甲卫队',
+      groups: [
+        { type: 'runner', count: 12, interval: 0.34, delay: 0.2 },
+        { type: 'shield', count: 4, interval: 1.3, delay: 2.8 },
+        { type: 'wisp', count: 8, interval: 0.55, delay: 6.5 }
+      ]
+    },
+    {
+      name: '古堡回廊',
+      groups: [
+        { type: 'brute', count: 3, interval: 2.2, delay: 0.3 },
+        { type: 'shield', count: 5, interval: 1.1, delay: 2.0 },
+        { type: 'runner', count: 8, interval: 0.40, delay: 7.5 }
+      ]
+    },
+    {
+      name: '幽影狂潮',
+      groups: [
+        { type: 'shield', count: 6, interval: 0.95, delay: 0.3 },
+        { type: 'wisp', count: 14, interval: 0.40, delay: 1.8 },
+        { type: 'runner', count: 10, interval: 0.33, delay: 6.4 }
+      ]
+    },
+    {
+      name: '月下猎宴',
+      groups: [
+        { type: 'brute', count: 4, interval: 1.9, delay: 0.3 },
+        { type: 'runner', count: 12, interval: 0.32, delay: 3.4 },
+        { type: 'shield', count: 6, interval: 0.90, delay: 6.0 }
+      ]
+    },
+    {
+      name: '猩红压境',
+      groups: [
+        { type: 'shield', count: 8, interval: 0.80, delay: 0.3 },
+        { type: 'brute', count: 4, interval: 1.8, delay: 2.2 },
+        { type: 'wisp', count: 16, interval: 0.32, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '暗夜咏叹',
+      groups: [
+        { type: 'brute', count: 6, interval: 1.6, delay: 0.3 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 2.5 },
+        { type: 'shield', count: 8, interval: 0.80, delay: 5.0 },
+        { type: 'wisp', count: 16, interval: 0.34, delay: 9.0 }
+      ]
+    },
+    {
+      name: '血月风暴',
+      groups: [
+        { type: 'shield', count: 10, interval: 0.72, delay: 0.3 },
+        { type: 'brute', count: 6, interval: 1.5, delay: 2.2 },
+        { type: 'runner', count: 16, interval: 0.25, delay: 4.4 },
+        { type: 'wisp', count: 20, interval: 0.30, delay: 7.6 }
+      ]
+    },
+    {
+      name: '古堡守卫',
+      groups: [
+        { type: 'brute', count: 7, interval: 1.5, delay: 0.3 },
+        { type: 'shield', count: 8, interval: 0.85, delay: 2.5 },
+        { type: 'runner', count: 16, interval: 0.30, delay: 6.0 },
+        { type: 'wisp', count: 16, interval: 0.35, delay: 8.5 }
+      ]
+    },
+    {
+      name: '长夜将至',
+      groups: [
+        { type: 'wisp', count: 24, interval: 0.30, delay: 0.3 },
+        { type: 'runner', count: 18, interval: 0.27, delay: 4.0 },
+        { type: 'shield', count: 10, interval: 0.75, delay: 7.0 },
+        { type: 'brute', count: 6, interval: 1.6, delay: 9.0 }
+      ]
+    },
+    {
+      name: '亡灵回廊',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.65, delay: 0.3 },
+        { type: 'brute', count: 8, interval: 1.4, delay: 2.2 },
+        { type: 'runner', count: 20, interval: 0.24, delay: 5.0 },
+        { type: 'wisp', count: 22, interval: 0.30, delay: 8.5 }
+      ]
+    },
+    {
+      name: '夜魇前夜',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.62, delay: 0.3 },
+        { type: 'brute', count: 10, interval: 1.3, delay: 2.2 },
+        { type: 'runner', count: 22, interval: 0.24, delay: 5.0 },
+        { type: 'wisp', count: 24, interval: 0.30, delay: 8.5 }
+      ]
+    },
+    {
+      name: '伯爵降临',
+      groups: [
+        { type: 'boss', count: 1, interval: 1, delay: 0.5 },
+        { type: 'brute', count: 5, interval: 2.2, delay: 2.9 },
+        { type: 'shield', count: 8, interval: 1.0, delay: 4.2 },
+        { type: 'runner', count: 18, interval: 0.30, delay: 6.5 },
+        { type: 'wisp', count: 20, interval: 0.35, delay: 8.5 }
+      ]
+    }
+  ];
+
+  const SKY_WAVES = [
+    {
+      name: '星桥初启',
+      groups: [{ type: 'wisp', count: 8, interval: 0.85, delay: 0.3 }]
+    },
+    {
+      name: '流星引路',
+      groups: [
+        { type: 'wisp', count: 8, interval: 0.70, delay: 0.2 },
+        { type: 'runner', count: 5, interval: 0.55, delay: 5.5 }
+      ]
+    },
+    {
+      name: '星芒疾驰',
+      groups: [
+        { type: 'runner', count: 10, interval: 0.42, delay: 0.3 },
+        { type: 'wisp', count: 8, interval: 0.70, delay: 4.2 }
+      ]
+    },
+    {
+      name: '云巨像苏醒',
+      groups: [
+        { type: 'brute', count: 2, interval: 3.0, delay: 0.5 },
+        { type: 'wisp', count: 12, interval: 0.48, delay: 1.6 }
+      ]
+    },
+    {
+      name: '星甲卫队',
+      groups: [
+        { type: 'runner', count: 12, interval: 0.34, delay: 0.2 },
+        { type: 'shield', count: 4, interval: 1.3, delay: 2.8 },
+        { type: 'wisp', count: 8, interval: 0.55, delay: 6.5 }
+      ]
+    },
+    {
+      name: '云廊铁壁',
+      groups: [
+        { type: 'brute', count: 3, interval: 2.2, delay: 0.3 },
+        { type: 'shield', count: 5, interval: 1.1, delay: 2.0 },
+        { type: 'runner', count: 8, interval: 0.40, delay: 7.5 }
+      ]
+    },
+    {
+      name: '星灵狂潮',
+      groups: [
+        { type: 'shield', count: 6, interval: 0.95, delay: 0.3 },
+        { type: 'wisp', count: 14, interval: 0.40, delay: 1.8 },
+        { type: 'runner', count: 10, interval: 0.33, delay: 6.4 }
+      ]
+    },
+    {
+      name: '极光交错',
+      groups: [
+        { type: 'brute', count: 4, interval: 1.9, delay: 0.3 },
+        { type: 'runner', count: 12, interval: 0.32, delay: 3.4 },
+        { type: 'shield', count: 6, interval: 0.90, delay: 6.0 }
+      ]
+    },
+    {
+      name: '星海压境',
+      groups: [
+        { type: 'shield', count: 8, interval: 0.80, delay: 0.3 },
+        { type: 'brute', count: 4, interval: 1.8, delay: 2.2 },
+        { type: 'wisp', count: 16, interval: 0.32, delay: 4.0 },
+        { type: 'runner', count: 12, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '天河倒悬',
+      groups: [
+        { type: 'brute', count: 6, interval: 1.6, delay: 0.3 },
+        { type: 'runner', count: 14, interval: 0.30, delay: 2.5 },
+        { type: 'shield', count: 8, interval: 0.80, delay: 5.0 },
+        { type: 'wisp', count: 16, interval: 0.34, delay: 9.0 }
+      ]
+    },
+    {
+      name: '星陨风暴',
+      groups: [
+        { type: 'shield', count: 10, interval: 0.72, delay: 0.3 },
+        { type: 'brute', count: 6, interval: 1.5, delay: 2.2 },
+        { type: 'runner', count: 16, interval: 0.25, delay: 4.4 },
+        { type: 'wisp', count: 20, interval: 0.30, delay: 7.6 }
+      ]
+    },
+    {
+      name: '云廊守卫',
+      groups: [
+        { type: 'brute', count: 7, interval: 1.5, delay: 0.3 },
+        { type: 'shield', count: 8, interval: 0.85, delay: 2.5 },
+        { type: 'runner', count: 16, interval: 0.30, delay: 6.0 },
+        { type: 'wisp', count: 16, interval: 0.35, delay: 8.5 }
+      ]
+    },
+    {
+      name: '星海潮汐',
+      groups: [
+        { type: 'wisp', count: 24, interval: 0.30, delay: 0.3 },
+        { type: 'runner', count: 18, interval: 0.27, delay: 4.0 },
+        { type: 'shield', count: 10, interval: 0.75, delay: 7.0 },
+        { type: 'brute', count: 6, interval: 1.6, delay: 9.0 }
+      ]
+    },
+    {
+      name: '星桥回廊',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.65, delay: 0.3 },
+        { type: 'brute', count: 8, interval: 1.4, delay: 2.2 },
+        { type: 'runner', count: 20, interval: 0.24, delay: 5.0 },
+        { type: 'wisp', count: 22, interval: 0.30, delay: 8.5 }
+      ]
+    },
+    {
+      name: '群星陨落',
+      groups: [
+        { type: 'brute', count: 10, interval: 1.35, delay: 0.3 },
+        { type: 'shield', count: 10, interval: 0.70, delay: 3.0 },
+        { type: 'runner', count: 20, interval: 0.24, delay: 5.5 },
+        { type: 'wisp', count: 24, interval: 0.30, delay: 9.0 }
+      ]
+    },
+    {
+      name: '天穹炼狱',
+      groups: [
+        { type: 'shield', count: 12, interval: 0.65, delay: 0.3 },
+        { type: 'brute', count: 10, interval: 1.3, delay: 2.2 },
+        { type: 'runner', count: 24, interval: 0.22, delay: 5.0 },
+        { type: 'wisp', count: 28, interval: 0.28, delay: 8.5 }
+      ]
+    },
+    {
+      name: '星河前夜',
+      groups: [
+        { type: 'shield', count: 14, interval: 0.60, delay: 0.3 },
+        { type: 'brute', count: 12, interval: 1.25, delay: 2.0 },
+        { type: 'runner', count: 26, interval: 0.22, delay: 4.6 },
+        { type: 'wisp', count: 30, interval: 0.28, delay: 8.0 }
+      ]
+    },
+    {
+      name: '苍穹裂变',
+      groups: [
+        { type: 'brute', count: 14, interval: 1.20, delay: 0.3 },
+        { type: 'shield', count: 14, interval: 0.60, delay: 2.5 },
+        { type: 'runner', count: 26, interval: 0.21, delay: 5.0 },
+        { type: 'wisp', count: 30, interval: 0.27, delay: 8.5 }
+      ]
+    },
+    {
+      name: '终焉星门',
+      groups: [
+        { type: 'shield', count: 16, interval: 0.58, delay: 0.3 },
+        { type: 'brute', count: 14, interval: 1.20, delay: 2.0 },
+        { type: 'runner', count: 28, interval: 0.20, delay: 4.6 },
+        { type: 'wisp', count: 32, interval: 0.26, delay: 8.0 }
+      ]
+    },
+    {
+      name: '天穹龙帝',
+      groups: [
+        { type: 'boss', count: 1, interval: 1, delay: 0.5 },
+        { type: 'brute', count: 6, interval: 2.2, delay: 2.9 },
+        { type: 'shield', count: 10, interval: 1.0, delay: 4.2 },
+        { type: 'runner', count: 20, interval: 0.30, delay: 6.5 },
+        { type: 'wisp', count: 24, interval: 0.35, delay: 8.5 }
+      ]
+    }
+  ];
+
   /* ------------------------------------------------------------------ */
   /* 主题配色与关卡                                                       */
   /* ------------------------------------------------------------------ */
@@ -718,6 +1135,99 @@
       portalFill: 'rgba(180,225,255,0.14)',
       coreColor: '#a8e2ff',
       coreLabel: 'rgba(200,236,255,0.65)'
+    },
+    tide: {
+      key: 'tide',
+      accent: '#5adbe8',
+      accentRgb: '90,219,232',
+      bg: ['#072b3a', '#061e2b', '#04131e'],
+      glows: [
+        [100, 560, 380, 'rgba(40,170,200,0.22)'],
+        [860, 80, 350, 'rgba(255,200,110,0.12)'],
+        [480, 330, 450, 'rgba(15,90,110,0.22)'],
+        [40, 120, 160, 'rgba(100,220,255,0.14)'],
+        [944, 200, 95, 'rgba(255,220,140,0.16)']
+      ],
+      speckle: 'rgba(190,245,255,',
+      moss: 'rgba(60,170,190,',
+      grass: 'rgba(120,225,220,',
+      roadShadow: 'rgba(1,8,14,0.9)',
+      roadEdge: 'rgba(95,220,235,0.10)',
+      roadOuter: '#20434e',
+      roadA: '#2a5866',
+      roadB: '#1d3c49',
+      roadC: '#244f5d',
+      stone: 'rgba(205,235,230,',
+      dash: 'rgba(160,240,250,0.22)',
+      chevron: 'rgba(130,235,240,0.18)',
+      ambient: ['rgba(120,245,255,1)', 'rgba(255,230,160,1)'],
+      portalGlow: 'rgba(70,170,255,0.26)',
+      portalStroke: 'rgba(160,230,255,0.42)',
+      portalFill: 'rgba(180,240,255,0.14)',
+      coreColor: '#ffd88a',
+      coreLabel: 'rgba(255,235,190,0.65)'
+    },
+    moon: {
+      key: 'moon',
+      accent: '#b59bff',
+      accentRgb: '181,155,255',
+      bg: ['#1b1330', '#120e24', '#0b0a18'],
+      glows: [
+        [80, 570, 380, 'rgba(120,80,220,0.22)'],
+        [860, 80, 350, 'rgba(255,170,120,0.12)'],
+        [480, 330, 450, 'rgba(60,40,120,0.24)'],
+        [40, 440, 160, 'rgba(180,150,255,0.14)'],
+        [944, 120, 95, 'rgba(255,215,170,0.16)']
+      ],
+      speckle: 'rgba(225,210,255,',
+      moss: 'rgba(110,80,180,',
+      grass: 'rgba(170,140,235,',
+      roadShadow: 'rgba(4,2,10,0.9)',
+      roadEdge: 'rgba(180,150,255,0.10)',
+      roadOuter: '#322a4a',
+      roadA: '#40355e',
+      roadB: '#2a2340',
+      roadC: '#372e52',
+      stone: 'rgba(220,205,255,',
+      dash: 'rgba(210,190,255,0.22)',
+      chevron: 'rgba(195,170,255,0.18)',
+      ambient: ['rgba(190,160,255,1)', 'rgba(255,210,150,1)'],
+      portalGlow: 'rgba(160,80,255,0.26)',
+      portalStroke: 'rgba(220,180,255,0.42)',
+      portalFill: 'rgba(225,200,255,0.14)',
+      coreColor: '#ffd48a',
+      coreLabel: 'rgba(255,230,190,0.65)'
+    },
+    sky: {
+      key: 'sky',
+      accent: '#f6cf7a',
+      accentRgb: '246,207,122',
+      bg: ['#141a3d', '#0d1230', '#080b22'],
+      glows: [
+        [80, 570, 380, 'rgba(110,120,255,0.2)'],
+        [860, 80, 350, 'rgba(255,200,100,0.18)'],
+        [480, 330, 450, 'rgba(60,70,150,0.24)'],
+        [40, 120, 160, 'rgba(255,220,150,0.14)'],
+        [944, 440, 95, 'rgba(255,210,120,0.2)']
+      ],
+      speckle: 'rgba(255,235,190,',
+      moss: 'rgba(100,100,220,',
+      grass: 'rgba(200,180,255,',
+      roadShadow: 'rgba(2,3,14,0.9)',
+      roadEdge: 'rgba(246,207,122,0.10)',
+      roadOuter: '#2f3a62',
+      roadA: '#3b4978',
+      roadB: '#2a355d',
+      roadC: '#34406d',
+      stone: 'rgba(235,225,255,',
+      dash: 'rgba(255,225,150,0.22)',
+      chevron: 'rgba(255,220,150,0.18)',
+      ambient: ['rgba(255,225,150,1)', 'rgba(200,190,255,1)'],
+      portalGlow: 'rgba(110,120,255,0.26)',
+      portalStroke: 'rgba(190,200,255,0.42)',
+      portalFill: 'rgba(210,215,255,0.14)',
+      coreColor: '#ffe08a',
+      coreLabel: 'rgba(255,235,190,0.65)'
     }
   };
 
@@ -751,7 +1261,7 @@
     },
     {
       id: 'volcano',
-      order: 2,
+      order: 3,
       title: '熔火裂谷',
       subtitle: '炽焰回廊',
       difficulty: '进阶',
@@ -785,7 +1295,7 @@
     },
     {
       id: 'glacier',
-      order: 3,
+      order: 5,
       title: '霜渊极境',
       subtitle: '极寒终局',
       difficulty: '挑战',
@@ -815,6 +1325,109 @@
         brute: { name: '雪傀', description: '披着厚甲的冰原傀儡', color: '#c9d6e8' },
         shield: { name: '冰晶卫', description: '寒晶护体，减免每次伤害', color: '#78aaff' },
         boss: { name: '霜渊女皇', description: '永冻深渊的主宰', color: '#d8a6ff' }
+      }
+    },
+    {
+      id: 'tide',
+      order: 2,
+      title: '潮汐浅湾',
+      subtitle: '碧浪回环',
+      difficulty: '入门',
+      difficultyKey: 'easy',
+      tag: '',
+      description: '碧蓝浅湾里的蜿蜒水道，潮声与浪影相伴。节奏轻快，适合熟悉减速与爆破的配合。',
+      path: [
+        { x: -50, y: 280 }, { x: 120, y: 280 }, { x: 120, y: 520 },
+        { x: 360, y: 520 }, { x: 360, y: 120 }, { x: 600, y: 120 },
+        { x: 600, y: 360 }, { x: 840, y: 360 }, { x: 840, y: 200 },
+        { x: 1010, y: 200 }
+      ],
+      start: { x: 10, y: 280 },
+      core: { x: 942, y: 200 },
+      startingGold: 310,
+      startingLives: 20,
+      intermissionTime: 12,
+      earlyBonusRate: 2,
+      clearBonusBase: 24,
+      clearBonusStep: 6,
+      hpGrowth: 0.12,
+      waves: TIDE_WAVES,
+      theme: THEMES.tide,
+      enemyFlavor: {
+        wisp: { name: '水灵', description: '在潮汐间游荡的水灵', color: '#7edfff' },
+        runner: { name: '潮刃', description: '乘浪而来的高速刺客', color: '#5ff0cf' },
+        brute: { name: '礁傀', description: '由礁石聚成的重装傀儡', color: '#d8b98a' },
+        shield: { name: '珊甲卫', description: '珊瑚晶甲减免每次伤害', color: '#ff9fb2' },
+        boss: { name: '潮汐巨妖', description: '浅湾深处的潮汐之主', color: '#7be9ff' }
+      }
+    },
+    {
+      id: 'moon',
+      order: 4,
+      title: '月蚀古堡',
+      subtitle: '永夜迷廊',
+      difficulty: '进阶',
+      difficultyKey: 'normal',
+      tag: '',
+      description: '月光被吞没的古堡长廊，幽火与影蝠在石柱间穿梭。回环的路线适合布置连锁与冰缓。',
+      path: [
+        { x: -50, y: 440 }, { x: 120, y: 440 }, { x: 120, y: 120 },
+        { x: 360, y: 120 }, { x: 360, y: 440 }, { x: 520, y: 440 },
+        { x: 520, y: 280 }, { x: 760, y: 280 }, { x: 760, y: 520 },
+        { x: 920, y: 520 }, { x: 920, y: 120 }, { x: 1010, y: 120 }
+      ],
+      start: { x: 10, y: 440 },
+      core: { x: 942, y: 120 },
+      startingGold: 340,
+      startingLives: 18,
+      intermissionTime: 11,
+      earlyBonusRate: 2,
+      clearBonusBase: 28,
+      clearBonusStep: 6,
+      hpGrowth: 0.125,
+      waves: MOON_WAVES,
+      theme: THEMES.moon,
+      enemyFlavor: {
+        wisp: { name: '幽火', description: '古堡长廊里的游荡鬼火', color: '#b18cff' },
+        runner: { name: '影蝠', description: '掠过月色的迅捷蝠影', color: '#ff8bcf' },
+        brute: { name: '石像鬼', description: '月光下苏醒的墓园石像', color: '#a89ab8' },
+        shield: { name: '银甲卫', description: '古堡守卫，银甲减伤', color: '#8fa7ff' },
+        boss: { name: '夜魇伯爵', description: '古堡最深处的月蚀主宰', color: '#ff6f91' }
+      }
+    },
+    {
+      id: 'sky',
+      order: 6,
+      title: '苍穹星桥',
+      subtitle: '星河长阶',
+      difficulty: '挑战',
+      difficultyKey: 'hard',
+      tag: '',
+      description: '横跨星海的悬空长桥，20 波星灵敌潮层层压境。回廊般的路线转角极多，天穹龙帝在终点等待。',
+      path: [
+        { x: -50, y: 120 }, { x: 120, y: 120 }, { x: 120, y: 280 },
+        { x: 280, y: 280 }, { x: 280, y: 520 }, { x: 440, y: 520 },
+        { x: 440, y: 280 }, { x: 600, y: 280 }, { x: 600, y: 520 },
+        { x: 760, y: 520 }, { x: 760, y: 200 }, { x: 920, y: 200 },
+        { x: 920, y: 440 }, { x: 1010, y: 440 }
+      ],
+      start: { x: 10, y: 120 },
+      core: { x: 942, y: 440 },
+      startingGold: 380,
+      startingLives: 16,
+      intermissionTime: 10,
+      earlyBonusRate: 2,
+      clearBonusBase: 34,
+      clearBonusStep: 7,
+      hpGrowth: 0.12,
+      waves: SKY_WAVES,
+      theme: THEMES.sky,
+      enemyFlavor: {
+        wisp: { name: '星灵', description: '沿星桥飘荡的微光之灵', color: '#ffe28a' },
+        runner: { name: '逐光', description: '追逐流星的极速光灵', color: '#ff9f7a' },
+        brute: { name: '云巨像', description: '云层中苏醒的沉重巨像', color: '#c9b7ff' },
+        shield: { name: '星甲卫', description: '星辰护甲减免每次伤害', color: '#8cc9ff' },
+        boss: { name: '天穹龙帝', description: '星海尽头的苍穹霸主', color: '#ffcf6b' }
       }
     }
   ];
@@ -891,7 +1504,84 @@
     });
   }
 
-  const LEVEL_CONTEXTS = LEVELS.map(buildLevelContext);
+  /* ------------------------------------------------------------------ */
+  /* 无尽模式：战役波次打完后继续生成，并随轮次指数成长                   */
+  /* ------------------------------------------------------------------ */
+
+  const ENDLESS_HP_GROWTH = 1.11;
+  const ENDLESS_COUNT_GROWTH = 0.045;
+  const ENDLESS_BOSS_EVERY = 5;
+  const ENDLESS_WAVE_CACHE = new WeakMap();
+
+  function getEndlessWaveData(ctx, waveIndex) {
+    if (waveIndex < ctx.waves.length) {
+      const wave = ctx.waves[waveIndex];
+      const preview = ctx.getWavePreview(waveIndex);
+      return {
+        name: wave.name,
+        events: ctx.getWaveEvents(waveIndex),
+        preview,
+        total: ctx.getWaveTotal(waveIndex),
+        isBoss: preview.some(item => item.type === 'boss')
+      };
+    }
+
+    let cache = ENDLESS_WAVE_CACHE.get(ctx);
+    if (!cache) {
+      cache = new Map();
+      ENDLESS_WAVE_CACHE.set(ctx, cache);
+    }
+    if (cache.has(waveIndex)) return cache.get(waveIndex);
+
+    const baseLen = ctx.waves.length;
+    const cycle = waveIndex - baseLen;
+    const poolStart = Math.max(0, baseLen - 6);
+    const pool = ctx.waves.slice(poolStart, Math.max(poolStart + 1, baseLen - 1));
+    const template = pool[cycle % pool.length] || ctx.waves[baseLen - 1];
+    const isBoss = (cycle + 1) % ENDLESS_BOSS_EVERY === 0;
+    const countScale = 1 + cycle * ENDLESS_COUNT_GROWTH;
+    const groups = [];
+
+    for (const group of template.groups) {
+      if (group.type === 'boss') continue;
+      groups.push({
+        type: group.type,
+        count: Math.max(1, Math.round(group.count * countScale)),
+        interval: group.interval,
+        delay: group.delay
+      });
+    }
+    if (isBoss) groups.unshift({ type: 'boss', count: 1, interval: 1, delay: 0.5 });
+
+    const hpMul = ctx.hpMuls[baseLen - 1] * Math.pow(ENDLESS_HP_GROWTH, cycle + 1);
+    const events = [];
+    const counts = new Map();
+    for (const group of groups) {
+      counts.set(group.type, (counts.get(group.type) || 0) + group.count);
+      const def = ctx.enemies[group.type];
+      for (let i = 0; i < group.count; i++) {
+        events.push({
+          time: group.delay + i * group.interval,
+          type: group.type,
+          hp: Math.round(def.hp * hpMul)
+        });
+      }
+    }
+    events.sort((a, b) => a.time - b.time);
+    const preview = Array.from(counts, ([type, count]) => ({ type, count }));
+    const data = {
+      name: `无尽试炼 · 第 ${cycle + 1} 轮${isBoss ? ' · 首领' : ''}`,
+      events,
+      preview,
+      total: preview.reduce((sum, item) => sum + item.count, 0),
+      isBoss,
+      hpMul
+    };
+    cache.set(waveIndex, data);
+    return data;
+  }
+
+  const LEVEL_CONTEXTS = LEVELS.slice().sort((a, b) => a.order - b.order).map(buildLevelContext);
   const LEVEL_BY_ID = Object.create(null);
   for (const ctx of LEVEL_CONTEXTS) LEVEL_BY_ID[ctx.id] = ctx;
   const DEFAULT_LEVEL_ID = 'forest';
@@ -939,9 +1629,39 @@
   /* ------------------------------------------------------------------ */
 
   class Engine {
-    constructor(level) {
+    constructor(level, options) {
       this.context = resolveLevelContext(level);
+      this.mode = options && options.mode === 'endless' ? 'endless' : 'campaign';
       this.reset();
+    }
+
+    getMaxWaves() {
+      return this.mode === 'endless' ? Infinity : this.context.waves.length;
+    }
+
+    getWaveName(index) {
+      if (this.mode === 'endless') return getEndlessWaveData(this.context, index).name;
+      const wave = this.context.waves[index];
+      return wave ? wave.name : '';
+    }
+
+    getWaveEvents(index) {
+      if (this.mode === 'endless') {
+        return getEndlessWaveData(this.context, index).events.map(item => Object.assign({}, item));
+      }
+      return this.context.getWaveEvents(index);
+    }
+
+    getWavePreview(index) {
+      if (this.mode === 'endless') {
+        return getEndlessWaveData(this.context, index).preview.map(item => Object.assign({}, item));
+      }
+      return this.context.getWavePreview(index);
+    }
+
+    getWaveTotal(index) {
+      if (this.mode === 'endless') return getEndlessWaveData(this.context, index).total;
+      return this.context.getWaveTotal(index);
     }
 
     reset() {
@@ -1004,7 +1724,7 @@
       this.phase = 'wave';
       this.waveTime = 0;
       this.spawnCursor = 0;
-      this.spawnEvents = this.context.getWaveEvents(index);
+      this.spawnEvents = this.getWaveEvents(index);
       this.intermissionLeft = 0;
       this.emit('waveStart', { index, bonus: bonus || 0 });
       return { ok: true, index, bonus: bonus || 0 };
@@ -1425,7 +2145,7 @@
       this.wavesCleared += 1;
       this.emit('waveClear', { index, bonus, score: this.score });
 
-      if (this.wavesCleared >= this.context.waves.length) {
+      if (this.wavesCleared >= this.getMaxWaves()) {
         this.phase = 'victory';
         const finalBonus = this.lives * 50;
         this.score += finalBonus;
@@ -1447,6 +2167,7 @@
     TAU, WORLD, PATH_POINTS, PATH_SEGMENTS, PATH_LENGTH, BUILDABLE, BUILDABLE_BY_INDEX,
     TOWERS, TOWER_ORDER, ENEMIES, ENEMY_ORDER, WAVES, MAX_LEVEL,
     THEMES, LEVELS, LEVEL_CONTEXTS, DEFAULT_LEVEL_ID, getLevelContext,
+    ENDLESS_HP_GROWTH, ENDLESS_COUNT_GROWTH, ENDLESS_BOSS_EVERY, getEndlessWaveData,
     STARTING_GOLD, STARTING_LIVES, INTERMISSION_TIME, EARLY_CALL_BONUS_PER_SEC,
     SELL_RATE, CHAIN_RANGE, CHAIN_FALLOFF,
     pointAtDistance, distanceToPath, tileIndexFromPoint, isBuildable,

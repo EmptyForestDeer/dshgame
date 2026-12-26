@@ -132,6 +132,12 @@ canvas:focus { outline: none; }
 }
 .level-pill-dot { opacity: 0.45; }
 #levelDifficulty { color: var(--muted); font-weight: 500; }
+.level-pill.is-endless {
+  border-color: rgba(255, 209, 102, 0.28);
+  background: rgba(255, 209, 102, 0.07);
+  color: var(--gold);
+}
+.level-pill.is-endless #levelDifficulty { color: #f5d58a; }
 .brand-text p {
   margin: 4px 0 0;
   font-size: 9px;

@@ -9,11 +9,12 @@
   }
 
   const { WORLD, TOWERS, TOWER_ORDER, TAU } = TD;
-  const requestedLevel = (() => {
-    try { return new URLSearchParams(window.location.search).get('level'); } catch (err) { return null; }
+  const query = (() => {
+    try { return new URLSearchParams(window.location.search); } catch (err) { return null; }
   })();
-  const LEVEL = TD.getLevelContext(requestedLevel || TD.DEFAULT_LEVEL_ID);
+  const LEVEL = TD.getLevelContext((query && query.get('level')) || TD.DEFAULT_LEVEL_ID);
   const LEVEL_ID = LEVEL.id;
+  const MODE = query && query.get('mode') === 'endless' ? 'endless' : 'campaign';
   const ENEMIES = LEVEL.enemies;
   const WAVES = LEVEL.waves;
   const BUILDABLE = LEVEL.buildable;
@@ -27,6 +28,8 @@
   const STORAGE_BEST = 'starwatch.best.v2.' + LEVEL_ID;
   const LEGACY_STORAGE_BEST = 'starwatch.best.v1';
   const STORAGE_CLEARED = 'starwatch.cleared.v2.' + LEVEL_ID;
+  const STORAGE_ENDLESS_WAVE = 'starwatch.endless.wave.v1.' + LEVEL_ID;
+  const STORAGE_ENDLESS_SCORE = 'starwatch.endless.score.v1.' + LEVEL_ID;
   const STORAGE_SOUND = 'starwatch.sound.v1';
 
   const $ = (id) => document.getElementById(id);
@@ -71,9 +74,12 @@
     statScore: $('statScore'),
     statBest: $('statBest'),
     statWaveTotal: $('statWaveTotal'),
+    levelPill: $('levelPill'),
     levelLabel: $('levelLabel'),
     levelDifficulty: $('levelDifficulty'),
     stageTip: $('stageTip'),
+    levelsLink: $('levelsLink'),
+    resultLevelsLink: $('resultLevelsLink'),
     livesHud: document.querySelector('.hud-lives'),
     announcer: $('announcer')
   };
@@ -86,9 +92,10 @@
   /* ------------------------------------------------------------------ */
 
   const app = {
-    engine: new TD.Engine(LEVEL),
+    engine: new TD.Engine(LEVEL, { mode: MODE }),
     level: LEVEL,
     levelId: LEVEL_ID,
+    mode: MODE,
     paused: false,
     speed: 1,
     soundOn: true,
@@ -97,6 +104,9 @@
     resultDismissed: false,
     newBest: false,
     best: 0,
+    endlessRunRecord: false,
+    endlessBestWave: 0,
+    endlessBestScore: 0,
     lastFrame: performance.now(),
     ui: {
       selectedType: null,
@@ -145,8 +155,28 @@
       }
     }
     app.best = Number.isFinite(savedBest) && savedBest > 0 ? savedBest : 0;
+    const endlessWave = parseInt(storageGet(STORAGE_ENDLESS_WAVE), 10);
+    const endlessScore = parseInt(storageGet(STORAGE_ENDLESS_SCORE), 10);
+    app.endlessBestWave = Number.isFinite(endlessWave) && endlessWave > 0 ? endlessWave : 0;
+    app.endlessBestScore = Number.isFinite(endlessScore) && endlessScore > 0 ? endlessScore : 0;
     const savedSound = storageGet(STORAGE_SOUND);
     app.soundOn = savedSound !== 'off';
+  }
+
+  function updateEndlessRecords(wavesCleared, score) {
+    let changedWave = false;
+    let changedScore = false;
+    if (wavesCleared > app.endlessBestWave) {
+      app.endlessBestWave = wavesCleared;
+      storageSet(STORAGE_ENDLESS_WAVE, wavesCleared);
+      changedWave = true;
+    }
+    if (score > app.endlessBestScore) {
+      app.endlessBestScore = score;
+      storageSet(STORAGE_ENDLESS_SCORE, score);
+      changedScore = true;
+    }
+    return { changedWave, changedScore, changed: changedWave || changedScore };
   }
 
   /* ------------------------------------------------------------------ */
@@ -411,6 +441,69 @@
         g.lineTo(s * 0.55, 0);
         g.lineTo(0, s);
         g.lineTo(-s * 0.55, 0);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+    } else if (theme.key === 'tide') {
+      for (let i = 0; i < 34; i++) {
+        const x = rng() * W;
+        const y = rng() * H;
+        if (LEVEL.distanceToPath(x, y) < 42) continue;
+        g.save();
+        g.strokeStyle = `rgba(150,240,255,${(0.05 + rng() * 0.1).toFixed(3)})`;
+        g.lineWidth = 1 + rng() * 0.8;
+        g.beginPath();
+        g.arc(x, y, 2 + rng() * 5, 0, TAU);
+        g.stroke();
+        g.restore();
+      }
+      for (let i = 0; i < 14; i++) {
+        const x = rng() * W;
+        const y = rng() * H;
+        if (LEVEL.distanceToPath(x, y) < 44) continue;
+        g.save();
+        g.strokeStyle = `rgba(255,222,160,${(0.05 + rng() * 0.07).toFixed(3)})`;
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.moveTo(x - 22, y);
+        g.quadraticCurveTo(x - 11, y - 6, x, y);
+        g.quadraticCurveTo(x + 11, y + 6, x + 22, y);
+        g.stroke();
+        g.restore();
+      }
+    } else if (theme.key === 'moon') {
+      for (let i = 0; i < 32; i++) {
+        const x = rng() * W;
+        const y = rng() * H;
+        if (LEVEL.distanceToPath(x, y) < 42) continue;
+        const size = 2 + rng() * 4;
+        g.save();
+        g.strokeStyle = `rgba(220,195,255,${(0.07 + rng() * 0.11).toFixed(3)})`;
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(x - size, y);
+        g.lineTo(x + size, y);
+        g.moveTo(x, y - size);
+        g.lineTo(x, y + size);
+        g.stroke();
+        g.restore();
+      }
+    } else if (theme.key === 'sky') {
+      for (let i = 0; i < 36; i++) {
+        const x = rng() * W;
+        const y = rng() * H;
+        if (LEVEL.distanceToPath(x, y) < 42) continue;
+        g.save();
+        g.translate(x, y);
+        g.rotate(rng() * Math.PI);
+        g.fillStyle = `rgba(255,235,180,${(0.07 + rng() * 0.1).toFixed(3)})`;
+        const size = 1.5 + rng() * 3;
+        g.beginPath();
+        g.moveTo(0, -size * 1.8);
+        g.lineTo(size * 0.55, 0);
+        g.lineTo(0, size * 1.8);
+        g.lineTo(-size * 0.55, 0);
         g.closePath();
         g.fill();
         g.restore();
@@ -715,7 +808,7 @@
     if (!force && key === view.previewKey) return;
     view.previewKey = key;
     const e = app.engine;
-    const preview = LEVEL.getWavePreview(e.waveIndex);
+    const preview = e.getWavePreview(e.waveIndex);
     els.wavePreview.innerHTML = preview.map((item) => {
       const def = ENEMIES[item.type];
       return `<span class="enemy-chip${item.type === 'boss' ? ' is-boss' : ''}" style="--ec:${def.color}" title="${def.name}：${def.description}">
@@ -740,8 +833,11 @@
     setText(els.statLives, e.lives);
     setText(els.statGold, e.gold);
     setText(els.statScore, e.score);
-    setText(els.statBest, app.best);
-    const displayWave = Math.min(WAVES.length, e.wavesCleared + (e.phase === 'wave' ? 1 : 0));
+    setText(els.statBest, app.mode === 'endless' ? app.endlessBestScore : app.best);
+    const maxWaves = e.getMaxWaves();
+    const displayWave = app.mode === 'endless'
+      ? e.wavesCleared + (e.phase === 'wave' ? 1 : 0)
+      : Math.min(maxWaves, e.wavesCleared + (e.phase === 'wave' ? 1 : 0));
     setText(els.statWave, displayWave);
     els.livesHud.classList.toggle('is-low', e.lives <= 5);
 
@@ -769,9 +865,8 @@
     renderWavePreview(force);
 
     // 波次面板
-    const waveDef = WAVES[e.waveIndex];
-    setText(els.waveName, e.phase === 'victory' ? '已击退' : waveDef ? waveDef.name : '');
-    const total = LEVEL.getWaveTotal(e.waveIndex);
+    setText(els.waveName, e.phase === 'victory' ? '已击退' : (e.getWaveName(e.waveIndex) || ''));
+    const total = e.getWaveTotal(e.waveIndex);
     const events = e.spawnEvents.length || total;
     let pct = 0;
     let waiting = false;
@@ -794,11 +889,13 @@
     } else if (e.phase === 'victory') {
       pct = 100;
       status = '星域已守卫';
-      count = `全部 ${WAVES.length} 波已击退`;
+      count = `全部 ${maxWaves} 波已击退`;
     } else {
       pct = 0;
-      status = '星核已失守';
-      count = `坚守 ${e.wavesCleared} / ${WAVES.length} 波`;
+      status = app.mode === 'endless' ? '试炼结束' : '星核已失守';
+      count = app.mode === 'endless'
+        ? `共击退 ${e.wavesCleared} 波 · 最佳 ${app.endlessBestWave} 波`
+        : `坚守 ${e.wavesCleared} / ${maxWaves} 波`;
     }
     els.waveProgressFill.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
     els.waveProgress.classList.toggle('is-wait', waiting);
@@ -820,7 +917,7 @@
       waveLabel = '星域已守卫';
       waveDisabled = true;
     } else {
-      waveLabel = '星核已失守';
+      waveLabel = app.mode === 'endless' ? '试炼结束' : '星核已失守';
       waveDisabled = true;
     }
     if (els.waveBtn.disabled !== waveDisabled) els.waveBtn.disabled = waveDisabled;
@@ -897,7 +994,7 @@
   }
 
   function previewSummary(waveIndex) {
-    return LEVEL.getWavePreview(waveIndex).map((item) =>
+    return app.engine.getWavePreview(waveIndex).map((item) =>
       `${ENEMIES[item.type].name} ×${item.count}`).join(' · ');
   }
 
@@ -1042,15 +1139,23 @@
         case 'waveStart': {
           audio.play('waveStart');
           const extra = ev.bonus ? ` · 提前召唤 +${ev.bonus} 星币` : '';
-          showWaveBanner(`第 ${ev.index + 1} 波 · ${WAVES[ev.index].name}`,
+          const waveName = app.engine.getWaveName(ev.index) || '';
+          showWaveBanner(`第 ${ev.index + 1} 波 · ${waveName}`,
             previewSummary(ev.index) + extra);
-          announce(`第 ${ev.index + 1} 波，${WAVES[ev.index].name} 来袭`);
+          announce(`第 ${ev.index + 1} 波，${waveName} 来袭`);
           break;
         }
         case 'waveClear': {
           audio.play('waveClear');
-          showWaveBanner(`第 ${ev.index + 1} 波已击退`, `波次奖励 +${ev.bonus} 星币`);
+          const endlessNext = app.mode === 'endless' && ev.index === WAVES.length - 1;
+          showWaveBanner(`第 ${ev.index + 1} 波已击退`,
+            endlessNext ? `战役前哨已清 · 无尽试炼继续 · +${ev.bonus} 星币` : `波次奖励 +${ev.bonus} 星币`);
           announce(`第 ${ev.index + 1} 波已击退，奖励 ${ev.bonus} 星币`);
+          if (app.mode === 'endless') {
+            const record = updateEndlessRecords(app.engine.wavesCleared, app.engine.score);
+            if (record.changed) app.endlessRunRecord = true;
+            if (record.changedScore) app.newBest = true;
+          }
           break;
         }
         case 'victory':
@@ -1078,6 +1183,14 @@
   /* ------------------------------------------------------------------ */
 
   function finishRun(kind, ev) {
+    if (app.mode === 'endless') {
+      const record = updateEndlessRecords(ev.wavesCleared + 1, ev.score);
+      if (record.changed) app.endlessRunRecord = true;
+      if (record.changedScore) app.newBest = true;
+      audio.play(kind === 'victory' ? 'victory' : 'defeat');
+      showResult(kind, ev);
+      return;
+    }
     const isNewBest = ev.score > app.best;
     if (isNewBest) {
       app.best = ev.score;
@@ -1096,6 +1209,25 @@
     const e = app.engine;
     const victory = kind === 'victory';
     els.resultCard.classList.toggle('is-defeat', !victory);
+    if (app.mode === 'endless') {
+      els.resultCard.classList.add('is-defeat');
+      els.resultEyebrow.textContent = '无尽试炼结束';
+      els.resultTitle.textContent = `止步第 ${ev.wavesCleared + 1} 波`;
+      els.resultSub.textContent = `你已击退 ${ev.wavesCleared} 波敌潮，击杀 ${ev.totalKills} 只敌人。${app.endlessRunRecord ? ' 刷新了本机无尽纪录！' : ` 本机最佳：第 ${app.endlessBestWave} 波。`}`;
+      els.resultStats.innerHTML = `
+        <div class="result-stat"><span>击退波次</span><strong>${ev.wavesCleared}</strong></div>
+        <div class="result-stat"><span>击杀</span><strong>${ev.totalKills}</strong></div>
+        <div class="result-stat"><span>最佳波次</span><strong>${app.endlessBestWave}</strong></div>
+        <div class="result-stat is-score${app.newBest ? ' is-new' : ''}"><span>${app.newBest ? '得分 · 新纪录' : '得分'}</span><strong>${ev.score}</strong></div>`;
+      els.resultOverlay.classList.remove('hidden');
+      setTimeout(() => {
+        if (app.resultShown) {
+          try { els.playAgainBtn.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+        }
+      }, 50);
+      announce(`无尽试炼结束，止步第 ${ev.wavesCleared + 1} 波`);
+      return;
+    }
     els.resultEyebrow.textContent = victory ? '守护成功' : '星核失守';
     els.resultTitle.textContent = victory ? '星野重归宁静' : '夜色吞没了星核';
     els.resultSub.textContent = victory
@@ -1251,6 +1383,7 @@
     app.resultShown = false;
     app.resultDismissed = false;
     app.newBest = false;
+    app.endlessRunRecord = false;
     app.ui.selectedType = null;
     app.ui.selectedTowerId = null;
     app.ui.hover = null;
@@ -2595,11 +2728,21 @@
   /* ------------------------------------------------------------------ */
 
   function init() {
-    document.title = `${LEVEL.title} · 星野守卫`;
+    const endless = MODE === 'endless';
+    document.title = endless ? `${LEVEL.title} · 无尽模式 · 星野守卫` : `${LEVEL.title} · 星野守卫`;
     if (els.levelLabel) els.levelLabel.textContent = LEVEL.title;
-    if (els.levelDifficulty) els.levelDifficulty.textContent = `${LEVEL.difficulty} · ${WAVES.length} 波`;
-    if (els.statWaveTotal) els.statWaveTotal.textContent = `/ ${WAVES.length}`;
-    if (els.stageTip) els.stageTip.textContent = `守住 ${WAVES.length} 波，别让${LEVEL.enemies.boss.name}夺走星核。`;
+    if (els.levelDifficulty) els.levelDifficulty.textContent = endless ? '无尽模式' : `${LEVEL.difficulty} · ${WAVES.length} 波`;
+    if (els.levelPill) els.levelPill.classList.toggle('is-endless', endless);
+    if (els.statWaveTotal) els.statWaveTotal.textContent = endless ? '/ ∞' : `/ ${WAVES.length}`;
+    if (els.stageTip) {
+      els.stageTip.textContent = endless
+        ? '无尽模式：敌潮不会结束，守住越多波越好。每 5 轮将迎来首领。'
+        : `守住 ${WAVES.length} 波，别让${LEVEL.enemies.boss.name}夺走星核。`;
+    }
+    const backHref = endless ? 'index.html?mode=endless' : 'index.html';
+    if (els.levelsLink) els.levelsLink.href = backHref;
+    if (els.resultLevelsLink) els.resultLevelsLink.href = backHref;
+    if (els.playAgainBtn) els.playAgainBtn.textContent = endless ? '再战一次' : '再守一次';
     loadPreferences();
     audio.enabled = app.soundOn;
     buildTowerCards();

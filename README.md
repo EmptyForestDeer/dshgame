@@ -1,6 +1,6 @@
 # API 健康监控服务（第一周 MVP）
 
-> 另附一个小游戏：**[星野守卫 · 塔防](tower-defense/README.md)**。三张独立地图的零依赖浏览器塔防，用浏览器打开 [`tower-defense/index.html`](tower-defense/index.html) 进入关卡选择页即可游玩。
+> 另附一个小游戏：**[星野守卫 · 塔防](tower-defense/README.md)**。六张独立地图与无尽模式的零依赖浏览器塔防，用浏览器打开 [`tower-defense/index.html`](tower-defense/index.html) 进入关卡选择页即可游玩。
 
 定时对一个或多个 URL 发起 HTTP 请求，记录可用性、响应耗时与失败原因，连续失败达到阈值时产生告警事件。
 
