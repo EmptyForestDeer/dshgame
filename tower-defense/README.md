@@ -80,6 +80,13 @@ python -m http.server 8080 --directory tower-defense
 
 提示条：顶部显示星核、星币、波次、得分和本机纪录；标签会显示当前地图与模式。无尽模式下波次上限显示为 `∞`，最高显示为无尽最高分。窗口失焦（切换到其他标签页）时会自动暂停。
 
+### 自动存档与沿用布防
+
+- 建造、升级、出售成功时，以及每波结束、页面隐藏时都会自动保存当前对局；只在备战 / 波间保存安全快照，战斗进行中不会覆盖上一份存档。
+- 有存档的地图卡片会显示「存档 · 第 N 波」，点击卡片即可继续上次战斗；存档按「地图 + 战役 / 无尽」分别保存。进入游戏后点击右上角重新开始会覆盖当前存档并新开一局。
+- 结算页的「沿用上局布防」会按上一局的动作顺序自动补建；初始星币不足时，剩余动作会排队，在后续每波结束获得星币后自动继续。手动操作冲突的步骤会自动跳过。
+- 战役与无尽结算都会保留上一局布防，清除当前战斗存档；旧版没有存档的对局不受影响。
+
 ## 防御塔
 
 | 防御塔 | 造价 | 定位 | 特点 |
@@ -126,6 +133,8 @@ python -m http.server 8080 --directory tower-defense
 - **6 张独立地图**：各自独立的折线路径、可建造格位、路线预览缩略图、配色主题与可玩关卡选择页。
 - **战役 + 无尽双模式**：选择页内一键切换，六张地图都支持；URL 参数 `mode=endless` 可直达无尽。
 - **分地图进度**：每张地图分别记录战役最高分、通关状态，以及无尽最高波次、无尽最高分。
+- **自动存档**：按地图 + 模式保存安全快照，选关页「继续战斗」一键恢复。
+- **沿用上局布防**：结算页一键复现上一局建造 / 升级顺序，买不起的步骤自动排队补建。
 - 六套主题（林地 / 潮汐 / 熔火 / 月蚀 / 霜原 / 苍穹），带专属地表装饰、环境光点、道路与星核配色。
 - 六套敌人风味与六位不同的最终首领。
 - 四种定位鲜明的防御塔，每座三级升级；伤害、护甲、减速、连锁、溅射等机制完整。
@@ -150,9 +159,12 @@ tower-defense/
 ├── preview.png         # 游戏预览截图
 ├── select-preview.png  # 关卡选择页 · 战役模式预览截图
 ├── endless-preview.png # 关卡选择页 · 无尽模式预览截图
-├── package.json        # npm test 入口（无运行时依赖）
+├── package.json        # npm test / npm run balance 入口（无运行时依赖）
+├── tools/
+│   └── balance-report.cjs # 固定布防方案的平衡基线报告
 └── tests/
-    └── logic.test.cjs  # node:test：规则、六图数据、六套通关与无尽回归
+    ├── logic.test.cjs  # node:test：规则、六图数据、通关、无尽、存档与动作记录
+    └── plans.cjs       # 测试与平衡报告共用的布防方案
 ```
 
 `logic.js` 不依赖 DOM，可在 Node 中直接 `require`：
@@ -160,6 +172,7 @@ tower-defense/
 - `TD.LEVEL_CONTEXTS` 是按 `order` 排好序的六张地图上下文（包含 `pathPoints`、`pathLength`、`pointAtDistance`、`buildable`、`buildableByIndex`、`waves`、`enemies`、`getWaveEvents` 等）；`TD.getLevelContext('moon')` 可按 id 取得，未知 id 回退到「星雾林地」。
 - `new TD.Engine('moon')` 创建战役对局；`new TD.Engine('tide', { mode: 'endless' })` 创建无尽对局。不传参数时默认「星雾林地」战役。
 - 无尽引擎提供 `getMaxWaves()`（返回 `Infinity`）、`getWaveName(index)`、`getWaveEvents(index)`、`getWavePreview(index)`、`getWaveTotal(index)`，在战役波次之后自动生成；`getEndlessWaveData(context, index)` 也可直接查看生成结果（缓存、返回副本）。
+- `engine.exportState()` / `engine.importState(snapshot)` 用于在安全的备战 / 波间阶段导出和恢复存档；`engine.actions` 记录建造、升级、出售动作，供「沿用上局布防」使用。
 - 旧的森林优先接口（`TD.WAVES`、`TD.getWaveEvents` 等）保持兼容。
 
 `game.js` 从 `location.search` 读取 `?level=` 与 `?mode=endless`；`select.js` 负责关卡选择页的战役 / 无尽模式切换与纪录展示。调试 / 自动化测试可以访问 `window.__starwatch`（包含 `engine`、`app`、`level`、`view`、`TD`；`app.mode` 为 `campaign` 或 `endless`）。
@@ -172,6 +185,8 @@ tower-defense/
 | `starwatch.cleared.v2.<地图id>` | 战役是否通关（`1`） |
 | `starwatch.endless.wave.v1.<地图id>` | 无尽最高波次（清完的波次；星核归零时记录到达的波次） |
 | `starwatch.endless.score.v1.<地图id>` | 无尽最高分 |
+| `starwatch.run.v1.<地图id>.<模式>` | 当前战斗存档（波间安全快照；模式为 `campaign` 或 `endless`） |
+| `starwatch.formation.v1.<地图id>.<模式>` | 上一局布防动作，用于沿用布防 |
 | `starwatch.best.v1` | 旧版星雾林地最高分，会自动迁移 |
 | `starwatch.sound.v1` | 音效开关偏好 |
 
@@ -186,7 +201,7 @@ node --test tests/logic.test.cjs
 npm test
 ```
 
-当前共 **22 项测试**，覆盖：
+当前共 **25 项测试**，覆盖：
 
 - 六张地图的独立路径、可建造格位与资源 / 首领 / 风味数据
 - 六张地图各自的波次数量、预览数量与出怪数据一致性
@@ -194,6 +209,17 @@ npm test
 - 六套完整战役通关回归：12 波林地、14 波浅湾、15 波熔火、16 波古堡、18 波霜原、20 波苍穹都能在合理布防与升级下通关
 - 无尽模式：六张地图在战役波次后继续生成、首领每 5 轮出现、生命与数量增长、返回数据副本、重置保持模式
 - 无尽完整对局回归：潮汐浅湾可越过 14 波战役并最终在无尽阶段结算，不会触发战役胜利
+- 引擎动作记录、波间存档导出 / 导入、损坏存档拒绝与无尽波次恢复
+
+另外提供平衡基线报告：
+
+```powershell
+cd tower-defense
+npm run balance
+# 或输出 JSON：node tools/balance-report.cjs --json
+```
+
+报告会用 `tests/plans.cjs` 的固定通关方案跑六张地图，列出剩余星核、剩余星币、得分与用时，方便调整数值后前后对照。
 
 ## 调整平衡与新增地图
 

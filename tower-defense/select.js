@@ -17,6 +17,7 @@
   const CLEARED_PREFIX = 'starwatch.cleared.v2.';
   const ENDLESS_WAVE_PREFIX = 'starwatch.endless.wave.v1.';
   const ENDLESS_SCORE_PREFIX = 'starwatch.endless.score.v1.';
+  const SAVED_RUN_PREFIX = 'starwatch.run.v1.';
   const LEGACY_BEST = 'starwatch.best.v1';
   const initialMode = (() => {
     try { return new URLSearchParams(window.location.search).get('mode'); } catch (err) { return null; }
@@ -62,6 +63,27 @@
       wave: readPositiveInt(ENDLESS_WAVE_PREFIX + levelId),
       score: readPositiveInt(ENDLESS_SCORE_PREFIX + levelId)
     };
+  }
+
+  function readSavedRun(levelId, mode) {
+    const raw = storageGet(SAVED_RUN_PREFIX + levelId + '.' + mode);
+    if (!raw) return null;
+    try {
+      const payload = JSON.parse(raw);
+      if (!payload || payload.levelId !== levelId || payload.mode !== mode || !payload.state) return null;
+      const state = payload.state;
+      if (state.version !== 1) return null;
+      const waveIndex = Number.isInteger(state.waveIndex) ? state.waveIndex : state.wavesCleared;
+      if (!Number.isInteger(waveIndex) || waveIndex < 0) return null;
+      return {
+        nextWave: waveIndex + 1,
+        wavesCleared: Number.isInteger(state.wavesCleared) ? state.wavesCleared : waveIndex,
+        score: Number.isFinite(state.score) ? state.score : 0,
+        savedAt: Number.isFinite(payload.savedAt) ? payload.savedAt : 0
+      };
+    } catch (err) {
+      return null;
+    }
   }
 
   function withAlpha(hex, alpha) {
@@ -222,19 +244,23 @@
     const cleared = isCleared(level.id);
     const recordState = cleared ? '已通关' : best > 0 ? '挑战中' : '尚未挑战';
     const bestText = best > 0 ? best.toLocaleString('zh-CN') : '—';
+    const saved = readSavedRun(level.id, 'campaign');
+    const savedLabel = saved ? `存档 · 第 ${saved.nextWave} 波` : '';
     return `
-      <a class="level-card${cleared ? ' is-cleared' : ''}" href="game.html?level=${encodeURIComponent(level.id)}"
+      <a class="level-card${cleared ? ' is-cleared' : ''}${saved ? ' has-save' : ''}" href="game.html?level=${encodeURIComponent(level.id)}${saved ? '&resume=1' : ''}"
         data-level="${level.id}" data-mode="campaign"
         style="--lv:${theme.accent};--lv-rgb:${theme.accentRgb};--dc:${diff.color};--dc-rgb:${diff.rgb}"
-        aria-label="${level.title}，${level.difficulty}，${level.waves.length} 波，${recordState}，最高分 ${best}。进入关卡">
+        aria-label="${level.title}，${level.difficulty}，${level.waves.length} 波，${recordState}，最高分 ${best}。${saved ? `有存档，第 ${saved.nextWave} 波待继续。继续战斗` : '进入关卡'}">
         <div class="level-card-top">
           <span class="level-order">0${level.order}</span>
           <span class="level-difficulty">${level.difficulty}</span>
-          <span class="level-tag${level.tag ? '' : ' is-empty'}"${level.tag ? '' : ' aria-hidden="true"'}>${level.tag || '推荐'}</span>
+          ${saved
+            ? `<span class="level-tag is-save">${savedLabel}</span>`
+            : `<span class="level-tag${level.tag ? '' : ' is-empty'}"${level.tag ? '' : ' aria-hidden="true"'}>${level.tag || '推荐'}</span>`}
         </div>
         <div class="level-thumb-wrap">
           <canvas class="level-thumb" width="480" height="320" role="img" aria-label="${level.title}路线预览"></canvas>
-          <span class="thumb-badge"><i></i>路线预览</span>
+          <span class="thumb-badge"><i></i>${saved ? savedLabel : '路线预览'}</span>
         </div>
         <div class="level-card-body">
           <div class="level-title-row">
@@ -255,7 +281,7 @@
             <span class="record-state">${recordState}</span>
             <span class="record-best">最高分 <b>${bestText}</b></span>
           </div>
-          <span class="level-cta">进入战场
+          <span class="level-cta">${saved ? '继续战斗' : '进入战场'}
             <span class="cta-arrow" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
@@ -271,19 +297,21 @@
     const hasRecord = record.wave > 0 || record.score > 0;
     const recordState = record.wave > 0 ? `最高波次 ${record.wave}` : record.score > 0 ? '已挑战' : '尚未挑战';
     const bestText = record.score > 0 ? record.score.toLocaleString('zh-CN') : '—';
+    const saved = readSavedRun(level.id, 'endless');
+    const savedLabel = saved ? `存档 · 第 ${saved.nextWave} 波` : '';
     return `
-      <a class="level-card is-endless${hasRecord ? ' has-record' : ''}" href="game.html?level=${encodeURIComponent(level.id)}&mode=endless"
+      <a class="level-card is-endless${hasRecord ? ' has-record' : ''}${saved ? ' has-save' : ''}" href="game.html?level=${encodeURIComponent(level.id)}&mode=endless${saved ? '&resume=1' : ''}"
         data-level="${level.id}" data-mode="endless"
         style="--lv:${theme.accent};--lv-rgb:${theme.accentRgb};--dc:${diff.color};--dc-rgb:${diff.rgb}"
-        aria-label="${level.title}，无尽模式，${recordState}，最高分 ${record.score}。进入无尽试炼">
+        aria-label="${level.title}，无尽模式，${recordState}，最高分 ${record.score}。${saved ? `有存档，第 ${saved.nextWave} 波待继续。继续战斗` : '进入无尽试炼'}">
         <div class="level-card-top">
           <span class="level-order">0${level.order}</span>
           <span class="level-difficulty">${level.difficulty}</span>
-          <span class="level-tag">无尽 ∞</span>
+          <span class="level-tag${saved ? ' is-save' : ''}">${saved ? savedLabel : '无尽 ∞'}</span>
         </div>
         <div class="level-thumb-wrap">
           <canvas class="level-thumb" width="480" height="320" role="img" aria-label="${level.title}无尽模式路线预览"></canvas>
-          <span class="thumb-badge"><i></i>无尽试炼</span>
+          <span class="thumb-badge"><i></i>${saved ? savedLabel : '无尽试炼'}</span>
         </div>
         <div class="level-card-body">
           <div class="level-title-row">
@@ -304,7 +332,7 @@
             <span class="record-state">${recordState}</span>
             <span class="record-best">最高分 <b>${bestText}</b></span>
           </div>
-          <span class="level-cta">进入无尽试炼
+          <span class="level-cta">${saved ? '继续战斗' : '进入无尽试炼'}
             <span class="cta-arrow" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>

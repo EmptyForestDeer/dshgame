@@ -638,6 +638,13 @@ kbd {
 .btn:hover { filter: brightness(1.1); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled, .btn.is-disabled { opacity: 0.48; cursor: not-allowed; filter: none; transform: none; }
+[hidden] { display: none !important; }
+#replayFormationBtn {
+  color: var(--gold);
+  border-color: rgba(255, 209, 102, 0.28);
+  background: rgba(255, 209, 102, 0.07);
+}
+#replayFormationBtn:hover { background: rgba(255, 209, 102, 0.12); filter: none; }
 
 .btn-primary {
   color: #05201a;

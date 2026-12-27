@@ -1690,6 +1690,7 @@
       this.events = [];
       this.lastClearBonus = 0;
       this.bossKills = 0;
+      this.actions = [];
     }
 
     emit(type, data) {
@@ -1698,6 +1699,129 @@
 
     drainEvents() {
       return this.events.splice(0);
+    }
+
+    /* ---------- 存档快照（只在安全的备战/波间阶段导出） ---------- */
+
+    exportState() {
+      if (this.phase !== 'prep' && this.phase !== 'intermission') return null;
+      return {
+        version: 1,
+        phase: this.phase,
+        gold: this.gold,
+        lives: this.lives,
+        score: this.score,
+        waveIndex: this.waveIndex,
+        wavesCleared: this.wavesCleared,
+        time: this.time,
+        totalKills: this.totalKills,
+        leaked: this.leaked,
+        bossKills: this.bossKills,
+        lastClearBonus: this.lastClearBonus,
+        intermissionLeft: this.intermissionLeft,
+        intermissionTotal: this.intermissionTotal,
+        nextTowerId: this.nextTowerId,
+        nextEnemyId: this.nextEnemyId,
+        nextProjectileId: this.nextProjectileId,
+        towers: this.towers.map(t => ({
+          id: t.id, type: t.type, level: t.level, tileIndex: t.tileIndex,
+          cooldown: t.cooldown, angle: t.angle, invested: t.invested
+        })),
+        actions: this.actions.map(a => Object.assign({}, a))
+      };
+    }
+
+    importState(state) {
+      const ctx = this.context;
+      const isFiniteNumber = v => typeof v === 'number' && Number.isFinite(v);
+      const isNonNegInt = v => Number.isInteger(v) && v >= 0;
+      if (!state || typeof state !== 'object' || state.version !== 1) return false;
+      if (state.phase !== 'prep' && state.phase !== 'intermission') return false;
+      if (!isFiniteNumber(state.gold) || state.gold < 0) return false;
+      if (!isFiniteNumber(state.lives) || state.lives <= 0) return false;
+      if (!isFiniteNumber(state.score) || state.score < 0) return false;
+      if (!isNonNegInt(state.wavesCleared) || !isNonNegInt(state.waveIndex)) return false;
+      if (state.waveIndex !== state.wavesCleared) return false;
+      if (state.phase === 'prep' && state.wavesCleared !== 0) return false;
+      if (state.phase === 'intermission' && state.wavesCleared === 0) return false;
+      if (this.mode !== 'endless' && state.wavesCleared >= ctx.waves.length) return false;
+      if (!isFiniteNumber(state.time) || state.time < 0) return false;
+      if (!isNonNegInt(state.totalKills) || !isNonNegInt(state.leaked) || !isNonNegInt(state.bossKills)) return false;
+      if (!Array.isArray(state.towers) || !Array.isArray(state.actions)) return false;
+
+      const towers = [];
+      const usedTiles = new Set();
+      const usedIds = new Set();
+      let maxTowerId = 0;
+      for (const raw of state.towers) {
+        if (!raw || typeof raw !== 'object') return false;
+        if (!Object.prototype.hasOwnProperty.call(TOWERS, raw.type)) return false;
+        if (!Number.isInteger(raw.level) || raw.level < 1 || raw.level > MAX_LEVEL) return false;
+        if (!Number.isInteger(raw.tileIndex) || !ctx.buildableByIndex[raw.tileIndex]) return false;
+        if (usedTiles.has(raw.tileIndex)) return false;
+        if (!Number.isInteger(raw.id) || raw.id <= 0 || usedIds.has(raw.id)) return false;
+        usedTiles.add(raw.tileIndex);
+        usedIds.add(raw.id);
+        maxTowerId = Math.max(maxTowerId, raw.id);
+        const tile = ctx.buildableByIndex[raw.tileIndex];
+        const baseCost = TOWERS[raw.type].cost;
+        const invested = isFiniteNumber(raw.invested) && raw.invested >= baseCost
+          ? raw.invested
+          : getTowerInvested(raw.type, raw.level);
+        towers.push({
+          id: raw.id,
+          type: raw.type,
+          level: raw.level,
+          tileIndex: raw.tileIndex,
+          c: tile.c,
+          r: tile.r,
+          x: tile.x,
+          y: tile.y,
+          cooldown: isFiniteNumber(raw.cooldown) ? raw.cooldown : 0,
+          angle: isFiniteNumber(raw.angle) ? raw.angle : -Math.PI / 2,
+          invested
+        });
+      }
+
+      const actions = [];
+      for (const raw of state.actions) {
+        if (!raw || typeof raw !== 'object' || !Number.isInteger(raw.tile) || !ctx.buildableByIndex[raw.tile]) return false;
+        if (raw.kind === 'build') {
+          if (!Object.prototype.hasOwnProperty.call(TOWERS, raw.type)) return false;
+          actions.push({ kind: 'build', type: raw.type, tile: raw.tile });
+        } else if (raw.kind === 'upgrade' || raw.kind === 'sell') {
+          actions.push({ kind: raw.kind, tile: raw.tile });
+        } else {
+          return false;
+        }
+      }
+
+      let intermissionLeft = 0;
+      if (state.phase === 'intermission') {
+        if (!isFiniteNumber(state.intermissionLeft)) return false;
+        intermissionLeft = Math.max(0, Math.min(ctx.intermissionTime, state.intermissionLeft));
+      }
+
+      this.reset();
+      this.phase = state.phase;
+      this.gold = state.gold;
+      this.lives = state.lives;
+      this.score = state.score;
+      this.waveIndex = state.wavesCleared;
+      this.wavesCleared = state.wavesCleared;
+      this.time = state.time;
+      this.totalKills = state.totalKills;
+      this.leaked = state.leaked;
+      this.bossKills = state.bossKills;
+      this.lastClearBonus = isFiniteNumber(state.lastClearBonus) ? state.lastClearBonus : 0;
+      this.intermissionTotal = ctx.intermissionTime;
+      this.intermissionLeft = intermissionLeft;
+      this.towers = towers;
+      this.actions = actions;
+      this.nextTowerId = Math.max(isNonNegInt(state.nextTowerId) ? state.nextTowerId : 1, maxTowerId + 1);
+      this.nextEnemyId = isNonNegInt(state.nextEnemyId) && state.nextEnemyId > 0 ? state.nextEnemyId : 1;
+      this.nextProjectileId = isNonNegInt(state.nextProjectileId) && state.nextProjectileId > 0 ? state.nextProjectileId : 1;
+      return true;
     }
 
     /* ---------- 玩家操作 ---------- */
@@ -1784,6 +1908,7 @@
         invested: def.cost
       };
       this.towers.push(tower);
+      this.actions.push({ kind: 'build', type: typeId, tile: tileIndex });
       this.emit('build', {
         towerId: tower.id, towerType: typeId, x: tower.x, y: tower.y, cost: def.cost
       });
@@ -1809,6 +1934,7 @@
       this.gold -= cost;
       tower.level += 1;
       tower.invested += cost;
+      this.actions.push({ kind: 'upgrade', tile: tower.tileIndex });
       this.emit('upgrade', {
         towerId: tower.id, towerType: tower.type, level: tower.level,
         x: tower.x, y: tower.y, cost
@@ -1827,6 +1953,7 @@
       const refund = Math.floor(tower.invested * SELL_RATE);
       this.towers.splice(index, 1);
       this.gold += refund;
+      this.actions.push({ kind: 'sell', tile: tower.tileIndex });
       this.emit('sell', {
         towerId: tower.id, towerType: tower.type, x: tower.x, y: tower.y, refund
       });

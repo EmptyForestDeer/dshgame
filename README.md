@@ -6,6 +6,7 @@
 - **战役模式 + 无尽模式**：逐波守关击退最终首领，或挑战无限敌潮刷新最高波次
 - 四种防御塔、三级升级、六套主题与六位不同的最终首领
 - 本机保存每张地图的战役最高分、通关状态与无尽纪录
+- 自动存档与「继续战斗」；结算后可「沿用上局布防」一键重建上局防线
 
 ![星野守卫 · 关卡选择](tower-defense/select-preview.png)
 
@@ -32,6 +33,8 @@ tower-defense/
 ├── logic.js            # 纯规则引擎：地图、波次、无尽生成、战斗、经济
 ├── game.js             # 渲染、输入、界面、音效与主循环
 ├── tests/logic.test.cjs
+├── tests/plans.cjs     # 通关测试与平衡报告共用的布防方案
+├── tools/balance-report.cjs # 平衡基线报告
 ├── package.json
 ├── favicon.svg
 ├── preview.png
@@ -46,4 +49,6 @@ cd tower-defense
 node --test tests/logic.test.cjs
 # 或者
 npm test
+# 平衡基线报告
+npm run balance
 ```

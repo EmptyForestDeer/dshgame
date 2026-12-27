@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const TD = require('../logic.js');
+const { plans } = require('./plans.cjs');
 
 const DT = 1 / 30;
 
@@ -274,14 +275,7 @@ test('不设防会失守：星核归零后进入 defeat', () => {
 });
 
 test('完整 12 波：合理布防与升级可以通关', () => {
-  const plan = [
-    ['build', 'arrow', 25], ['build', 'frost', 27], ['build', 'cannon', 52],
-    ['up', 'arrow', 25], ['build', 'arrow', 43], ['up', 'frost', 27],
-    ['build', 'tesla', 58], ['up', 'cannon', 52], ['build', 'cannon', 79],
-    ['up', 'arrow', 25], ['up', 'frost', 27], ['up', 'cannon', 52], ['up', 'arrow', 43],
-    ['up', 'tesla', 58], ['build', 'arrow', 42], ['up', 'cannon', 79],
-    ['up', 'arrow', 42], ['up', 'tesla', 58], ['up', 'cannon', 79], ['up', 'arrow', 42]
-  ];
+  const plan = plans.forest;
   let pi = 0;
   const e = new TD.Engine();
 
@@ -393,15 +387,7 @@ test('每张地图的路径、可建造格位与波次数据自洽', () => {
 });
 
 test('熔火裂谷：15 波完整通关回归', () => {
-  const plan = [
-    ['build', 'arrow', 61], ['build', 'frost', 63], ['build', 'cannon', 51],
-    ['up', 'arrow', 61], ['build', 'arrow', 39], ['up', 'frost', 63],
-    ['build', 'tesla', 44], ['up', 'cannon', 51], ['build', 'cannon', 46],
-    ['up', 'arrow', 61], ['up', 'frost', 63], ['up', 'cannon', 51], ['up', 'arrow', 39],
-    ['up', 'tesla', 44], ['build', 'arrow', 54], ['up', 'cannon', 46],
-    ['up', 'arrow', 54], ['up', 'tesla', 44], ['up', 'cannon', 46], ['up', 'arrow', 54],
-    ['build', 'cannon', 32], ['up', 'cannon', 32], ['up', 'cannon', 32], ['up', 'arrow', 39]
-  ];
+  const plan = plans.volcano;
   const e = playPlan('volcano', plan);
   assert.equal(e.phase, 'victory');
   assert.equal(e.wavesCleared, 15);
@@ -412,16 +398,7 @@ test('熔火裂谷：15 波完整通关回归', () => {
 });
 
 test('霜渊极境：18 波完整通关回归', () => {
-  const plan = [
-    ['build', 'arrow', 38], ['build', 'frost', 26], ['build', 'cannon', 28],
-    ['up', 'arrow', 38], ['build', 'arrow', 43], ['up', 'frost', 26],
-    ['build', 'tesla', 55], ['up', 'cannon', 28], ['build', 'cannon', 67],
-    ['up', 'arrow', 38], ['up', 'frost', 26], ['up', 'cannon', 28], ['up', 'arrow', 43],
-    ['up', 'tesla', 55], ['build', 'arrow', 57], ['up', 'cannon', 67],
-    ['up', 'arrow', 57], ['up', 'tesla', 55], ['up', 'cannon', 67], ['up', 'arrow', 57],
-    ['build', 'cannon', 45], ['up', 'cannon', 45], ['up', 'cannon', 45], ['up', 'arrow', 43],
-    ['build', 'arrow', 29], ['up', 'arrow', 29], ['up', 'arrow', 29]
-  ];
+  const plan = plans.glacier;
   const e = playPlan('glacier', plan);
   assert.equal(e.phase, 'victory');
   assert.equal(e.wavesCleared, 18);
@@ -448,16 +425,7 @@ test('其他地图上的非法格位与初始资源使用关卡上下文', () =>
 });
 
 test('潮汐浅湾：14 波完整通关回归', () => {
-  const plan = [
-    ['build', 'arrow', 26], ['build', 'frost', 27], ['build', 'cannon', 29],
-    ['up', 'arrow', 26], ['build', 'arrow', 30], ['up', 'frost', 27],
-    ['build', 'tesla', 44], ['up', 'cannon', 29], ['build', 'cannon', 45],
-    ['up', 'arrow', 26], ['up', 'frost', 27], ['up', 'cannon', 29],
-    ['up', 'arrow', 30], ['up', 'tesla', 44], ['build', 'arrow', 63],
-    ['up', 'cannon', 45], ['up', 'arrow', 63], ['up', 'tesla', 44],
-    ['up', 'cannon', 45], ['up', 'arrow', 63], ['build', 'cannon', 62],
-    ['up', 'cannon', 62], ['up', 'cannon', 62], ['up', 'arrow', 30]
-  ];
+  const plan = plans.tide;
   const e = playPlan('tide', plan);
   assert.equal(e.phase, 'victory');
   assert.equal(e.wavesCleared, 14);
@@ -468,16 +436,7 @@ test('潮汐浅湾：14 波完整通关回归', () => {
 });
 
 test('月蚀古堡：16 波完整通关回归', () => {
-  const plan = [
-    ['build', 'arrow', 26], ['build', 'frost', 27], ['build', 'cannon', 41],
-    ['up', 'arrow', 26], ['build', 'arrow', 53], ['up', 'frost', 27],
-    ['build', 'tesla', 55], ['up', 'cannon', 41], ['build', 'cannon', 58],
-    ['up', 'arrow', 26], ['up', 'frost', 27], ['up', 'cannon', 41],
-    ['up', 'arrow', 53], ['up', 'tesla', 55], ['build', 'arrow', 56],
-    ['up', 'cannon', 58], ['up', 'arrow', 56], ['up', 'tesla', 55],
-    ['up', 'cannon', 58], ['up', 'arrow', 56], ['build', 'cannon', 70],
-    ['up', 'cannon', 70], ['up', 'cannon', 70], ['up', 'arrow', 53]
-  ];
+  const plan = plans.moon;
   const e = playPlan('moon', plan);
   assert.equal(e.phase, 'victory');
   assert.equal(e.wavesCleared, 16);
@@ -488,17 +447,7 @@ test('月蚀古堡：16 波完整通关回归', () => {
 });
 
 test('苍穹星桥：20 波完整通关回归', () => {
-  const plan = [
-    ['build', 'arrow', 26], ['build', 'frost', 24], ['build', 'cannon', 40],
-    ['up', 'arrow', 26], ['build', 'arrow', 52], ['up', 'frost', 24],
-    ['build', 'tesla', 54], ['up', 'cannon', 40], ['build', 'cannon', 56],
-    ['up', 'arrow', 26], ['up', 'frost', 24], ['up', 'cannon', 40],
-    ['up', 'arrow', 52], ['up', 'tesla', 54], ['build', 'arrow', 58],
-    ['up', 'cannon', 56], ['up', 'arrow', 58], ['up', 'tesla', 54],
-    ['up', 'cannon', 56], ['up', 'arrow', 58], ['build', 'cannon', 46],
-    ['up', 'cannon', 46], ['up', 'cannon', 46], ['up', 'arrow', 52],
-    ['build', 'arrow', 64], ['up', 'arrow', 64], ['up', 'arrow', 64]
-  ];
+  const plan = plans.sky;
   const e = playPlan('sky', plan);
   assert.equal(e.phase, 'victory');
   assert.equal(e.wavesCleared, 20);
@@ -537,16 +486,7 @@ test('无尽模式：六张地图都会在战役波次后继续生成且首领�
 });
 
 test('无尽模式：潮汐浅湾可以越过 14 波继续到更多轮并最终结算', () => {
-  const plan = [
-    ['build', 'arrow', 26], ['build', 'frost', 27], ['build', 'cannon', 29],
-    ['up', 'arrow', 26], ['build', 'arrow', 30], ['up', 'frost', 27],
-    ['build', 'tesla', 44], ['up', 'cannon', 29], ['build', 'cannon', 45],
-    ['up', 'arrow', 26], ['up', 'frost', 27], ['up', 'cannon', 29],
-    ['up', 'arrow', 30], ['up', 'tesla', 44], ['build', 'arrow', 63],
-    ['up', 'cannon', 45], ['up', 'arrow', 63], ['up', 'tesla', 44],
-    ['up', 'cannon', 45], ['up', 'arrow', 63], ['build', 'cannon', 62],
-    ['up', 'cannon', 62], ['up', 'cannon', 62], ['up', 'arrow', 30]
-  ];
+  const plan = plans.tide;
   const e = playPlan('tide', plan, { mode: 'endless' });
   assert.equal(e.phase, 'defeat');
   assert.ok(e.wavesCleared > 14, '应该越过全部战役波次');
@@ -561,4 +501,90 @@ test('无尽模式：潮汐浅湾可以越过 14 波继续到更多轮并最终�
   assert.equal(e.phase, 'prep');
   assert.equal(e.wavesCleared, 0);
   assert.equal(e.getMaxWaves(), Infinity);
+});
+
+test('引擎会记录建造、升级与出售动作，供下局沿用布防', () => {
+  const e = new TD.Engine('tide');
+  e.gold = 1000;
+  assert.equal(e.buildTower('arrow', 26).ok, true);
+  const tower = e.towerAtTile(26);
+  assert.equal(e.upgradeTower(tower.id).ok, true);
+  assert.equal(e.sellTower(tower.id).ok, true);
+  assert.deepEqual(e.actions, [
+    { kind: 'build', type: 'arrow', tile: 26 },
+    { kind: 'upgrade', tile: 26 },
+    { kind: 'sell', tile: 26 }
+  ]);
+  e.reset();
+  assert.deepEqual(e.actions, []);
+});
+
+test('存档快照：波间导出后可以导入新引擎并继续下一波', () => {
+  const e = new TD.Engine('forest');
+  e.gold = 500;
+  assert.equal(e.buildTower('arrow', 25).ok, true);
+  assert.equal(e.buildTower('frost', 27).ok, true);
+  assert.equal(e.buildTower('cannon', 52).ok, true);
+  const arrow = e.towerAtTile(25);
+  assert.equal(e.upgradeTower(arrow.id).ok, true);
+  e.startWave();
+  assert.equal(e.exportState(), null, '战斗进行中不应导出不完整状态');
+  tickUntil(e, x => x.phase === 'intermission', 120);
+  const snap = e.exportState();
+  assert.equal(snap.phase, 'intermission');
+  assert.equal(snap.waveIndex, 1);
+  assert.equal(snap.towers.length, 3);
+  assert.equal(snap.actions.length, 4);
+
+  const restored = new TD.Engine('forest');
+  assert.equal(restored.importState(snap), true);
+  assert.deepEqual(restored.exportState(), snap);
+  assert.equal(restored.phase, 'intermission');
+  assert.equal(restored.waveIndex, 1);
+  assert.equal(restored.towerAtTile(25).level, 2);
+  assert.equal(restored.towerAtTile(52).type, 'cannon');
+  assert.equal(restored.towers[0].invested, snap.towers[0].invested);
+  restored.startWave();
+  restored.tick(DT);
+  assert.equal(restored.phase, 'wave');
+  assert.equal(restored.waveIndex, 1);
+  assert.equal(restored.exportState(), null);
+});
+
+test('存档快照：损坏状态不会覆盖当前对局，无尽波次也可以恢复', () => {
+  const e = new TD.Engine('forest');
+  e.gold = 500;
+  e.buildTower('arrow', 25);
+  const before = e.exportState();
+  assert.equal(e.importState({ ...before, phase: 'wave' }), false);
+  assert.equal(e.importState({ ...before, towers: [{ id: 1, type: 'arrow', level: 99, tileIndex: 25 }] }), false);
+  assert.equal(e.importState({ ...before, towers: [{ id: 1, type: 'arrow', level: 1, tileIndex: 14 }] }), false);
+  assert.deepEqual(e.exportState(), before);
+
+  const endless = new TD.Engine('tide', { mode: 'endless' });
+  const ok = endless.importState({
+    version: 1,
+    phase: 'intermission',
+    gold: 100,
+    lives: 20,
+    score: 1000,
+    waveIndex: 14,
+    wavesCleared: 14,
+    time: 100,
+    totalKills: 10,
+    leaked: 0,
+    bossKills: 1,
+    lastClearBonus: 0,
+    intermissionLeft: 12,
+    intermissionTotal: 12,
+    nextTowerId: 1,
+    nextEnemyId: 1,
+    nextProjectileId: 1,
+    towers: [],
+    actions: []
+  });
+  assert.equal(ok, true);
+  assert.equal(endless.waveIndex, 14);
+  assert.equal(endless.getWaveName(endless.waveIndex), '无尽试炼 · 第 1 轮');
+  assert.equal(endless.mode, 'endless');
 });

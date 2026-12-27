@@ -30,6 +30,9 @@
   const STORAGE_CLEARED = 'starwatch.cleared.v2.' + LEVEL_ID;
   const STORAGE_ENDLESS_WAVE = 'starwatch.endless.wave.v1.' + LEVEL_ID;
   const STORAGE_ENDLESS_SCORE = 'starwatch.endless.score.v1.' + LEVEL_ID;
+  const STORAGE_RUN = 'starwatch.run.v1.' + LEVEL_ID + '.' + MODE;
+  const STORAGE_FORMATION = 'starwatch.formation.v1.' + LEVEL_ID + '.' + MODE;
+  const RESUME_REQUESTED = !!(query && query.get('resume') === '1');
   const STORAGE_SOUND = 'starwatch.sound.v1';
 
   const $ = (id) => document.getElementById(id);
@@ -80,6 +83,7 @@
     stageTip: $('stageTip'),
     levelsLink: $('levelsLink'),
     resultLevelsLink: $('resultLevelsLink'),
+    replayFormationBtn: $('replayFormationBtn'),
     livesHud: document.querySelector('.hud-lives'),
     announcer: $('announcer')
   };
@@ -107,6 +111,7 @@
     endlessRunRecord: false,
     endlessBestWave: 0,
     endlessBestScore: 0,
+    autoQueue: null,
     lastFrame: performance.now(),
     ui: {
       selectedType: null,
@@ -144,6 +149,9 @@
   function storageSet(key, value) {
     try { window.localStorage.setItem(key, String(value)); } catch (err) { /* 隐私模式忽略 */ }
   }
+  function storageRemove(key) {
+    try { window.localStorage.removeItem(key); } catch (err) { /* 隐私模式忽略 */ }
+  }
 
   function loadPreferences() {
     let savedBest = parseInt(storageGet(STORAGE_BEST), 10);
@@ -177,6 +185,141 @@
       changedScore = true;
     }
     return { changedWave, changedScore, changed: changedWave || changedScore };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 自动存档与上局布防                                                  */
+  /* ------------------------------------------------------------------ */
+
+  function readSavedFormation() {
+    const raw = storageGet(STORAGE_FORMATION);
+    if (!raw) return [];
+    try {
+      const data = JSON.parse(raw);
+      if (!Array.isArray(data)) return [];
+      const actions = [];
+      for (const a of data) {
+        if (!a || !Number.isInteger(a.tile) || !LEVEL.isBuildable(a.tile)) continue;
+        if (a.kind === 'build') {
+          if (!TOWERS[a.type]) continue;
+          actions.push({ kind: 'build', type: a.type, tile: a.tile });
+        } else if (a.kind === 'upgrade' || a.kind === 'sell') {
+          actions.push({ kind: a.kind, tile: a.tile });
+        }
+      }
+      return actions;
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function saveFormation() {
+    const actions = app.engine.actions;
+    if (!actions || actions.length === 0) return;
+    storageSet(STORAGE_FORMATION, JSON.stringify(actions));
+  }
+
+  function hasSavedFormation() {
+    return readSavedFormation().length > 0;
+  }
+
+  function saveRun() {
+    const e = app.engine;
+    if (!e || (e.phase !== 'prep' && e.phase !== 'intermission')) return;
+    if (e.wavesCleared === 0 && e.towers.length === 0) {
+      storageRemove(STORAGE_RUN);
+      return;
+    }
+    const state = e.exportState();
+    if (!state) return;
+    storageSet(STORAGE_RUN, JSON.stringify({
+      version: 1,
+      levelId: LEVEL_ID,
+      mode: MODE,
+      savedAt: Date.now(),
+      state
+    }));
+  }
+
+  function clearRun() {
+    storageRemove(STORAGE_RUN);
+  }
+
+  function restoreSavedRun() {
+    const raw = storageGet(STORAGE_RUN);
+    if (!raw) return false;
+    try {
+      const payload = JSON.parse(raw);
+      if (!payload || payload.levelId !== LEVEL_ID || payload.mode !== MODE || !payload.state) {
+        clearRun();
+        return false;
+      }
+      if (!app.engine.importState(payload.state)) {
+        clearRun();
+        return false;
+      }
+    } catch (err) {
+      clearRun();
+      return false;
+    }
+    app.ui.selectedType = null;
+    app.ui.selectedTowerId = null;
+    app.ui.hover = null;
+    view.inspectorSig = null;
+    view.previewKey = null;
+    view.coachText = null;
+    updateUI(true);
+    return true;
+  }
+
+  function tryAutoActions() {
+    const e = app.engine;
+    const queue = app.autoQueue;
+    if (!queue || queue.length === 0) return false;
+    if (e.phase !== 'prep' && e.phase !== 'intermission') return false;
+    let acted = false;
+
+    while (queue.length > 0) {
+      const a = queue[0];
+      let res = null;
+      if (a.kind === 'build') {
+        const def = TOWERS[a.type];
+        if (!def || !LEVEL.isBuildable(a.tile)) { queue.shift(); continue; }
+        if (e.towerAtTile(a.tile)) { queue.shift(); continue; }
+        if (e.gold < def.cost) break;
+        res = e.buildTower(a.type, a.tile);
+      } else if (a.kind === 'upgrade') {
+        const tower = e.towerAtTile(a.tile);
+        if (!tower) { queue.shift(); continue; }
+        if (tower.level >= MAX_LEVEL) { queue.shift(); continue; }
+        const cost = TD.getUpgradeCost(tower.type, tower.level);
+        if (cost == null) { queue.shift(); continue; }
+        if (e.gold < cost) break;
+        res = e.upgradeTower(tower.id);
+      } else if (a.kind === 'sell') {
+        const tower = e.towerAtTile(a.tile);
+        if (!tower) { queue.shift(); continue; }
+        res = e.sellTower(tower.id);
+      } else {
+        queue.shift();
+        continue;
+      }
+      if (res && res.ok) {
+        queue.shift();
+        acted = true;
+      } else {
+        queue.shift();
+      }
+    }
+
+    if (queue.length === 0) app.autoQueue = null;
+    if (acted) {
+      processEvents();
+      saveFormation();
+      saveRun();
+      updateUI(true);
+    }
+    return acted;
   }
 
   /* ------------------------------------------------------------------ */
@@ -1156,6 +1299,7 @@
             if (record.changed) app.endlessRunRecord = true;
             if (record.changedScore) app.newBest = true;
           }
+          saveRun();
           break;
         }
         case 'victory':
@@ -1183,6 +1327,8 @@
   /* ------------------------------------------------------------------ */
 
   function finishRun(kind, ev) {
+    saveFormation();
+    clearRun();
     if (app.mode === 'endless') {
       const record = updateEndlessRecords(ev.wavesCleared + 1, ev.score);
       if (record.changed) app.endlessRunRecord = true;
@@ -1209,6 +1355,11 @@
     const e = app.engine;
     const victory = kind === 'victory';
     els.resultCard.classList.toggle('is-defeat', !victory);
+    const canReplay = hasSavedFormation();
+    if (els.replayFormationBtn) {
+      els.replayFormationBtn.hidden = !canReplay;
+      els.replayFormationBtn.disabled = !canReplay;
+    }
     if (app.mode === 'endless') {
       els.resultCard.classList.add('is-defeat');
       els.resultEyebrow.textContent = '无尽试炼结束';
@@ -1292,8 +1443,12 @@
       showToast('先点击一座已建成的防御塔，再升级', 'warn');
       return;
     }
-    app.engine.upgradeTower(id);
+    const res = app.engine.upgradeTower(id);
     processEvents();
+    if (res.ok) {
+      saveFormation();
+      saveRun();
+    }
     updateUI(true);
   }
 
@@ -1306,6 +1461,10 @@
     const res = app.engine.sellTower(id);
     if (res.ok) app.ui.selectedTowerId = null;
     processEvents();
+    if (res.ok) {
+      saveFormation();
+      saveRun();
+    }
     updateUI(true);
   }
 
@@ -1372,11 +1531,26 @@
     resetGame({ notify: true, focus: true });
   }
 
+  function replayFormation() {
+    const formation = readSavedFormation();
+    if (!formation.length) {
+      showToast('还没有可以沿用的布防', 'info', 1800);
+      return;
+    }
+    resetGame({ notify: false, focus: false });
+    app.autoQueue = formation;
+    tryAutoActions();
+    updateUI(true);
+    showToast(app.autoQueue ? '已沿用上局布防，接下来会自动按上局顺序补建' : '已沿用上局布防', 'info', 2400);
+    try { canvas.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+  }
+
   function resetGame(opts) {
     const o = opts || {};
     clearTimeout(view.toastTimer);
     clearTimeout(view.bannerTimer);
     app.engine.reset();
+    app.autoQueue = null;
     app.paused = false;
     app.speed = 1;
     app.confirmOpen = false;
@@ -1402,6 +1576,7 @@
     els.confirmOverlay.classList.add('hidden');
     els.resultOverlay.classList.add('hidden');
     app.lastFrame = performance.now();
+    if (!o.preserveRun) clearRun();
 
     updateUI(true);
     if (o.notify) showToast('新的防线已就绪，先部署防御塔吧', 'info', 1800);
@@ -1455,7 +1630,11 @@
       }
       const res = e.buildTower(ui.selectedType, tile);
       processEvents();
-      if (res.ok) ui.selectedTowerId = null;
+      if (res.ok) {
+        ui.selectedTowerId = null;
+        saveFormation();
+        saveRun();
+      }
       updateUI(true);
       return;
     }
@@ -1575,6 +1754,10 @@
     els.playAgainBtn.addEventListener('click', () => {
       resetGame({ notify: true, focus: true });
     });
+    els.replayFormationBtn.addEventListener('click', () => {
+      replayFormation();
+      els.replayFormationBtn.blur();
+    });
     els.dismissResultBtn.addEventListener('click', () => {
       dismissResult();
     });
@@ -1610,7 +1793,9 @@
         const e = app.engine;
         if (e.phase === 'wave' || e.phase === 'intermission') togglePause(true);
       }
+      if (document.hidden) saveRun();
     });
+    window.addEventListener('pagehide', () => saveRun());
   }
 
   /* ------------------------------------------------------------------ */
@@ -2717,6 +2902,10 @@
     }
 
     processEvents();
+    if (!frozen && !ended && app.autoQueue && app.autoQueue.length &&
+        (e.phase === 'prep' || e.phase === 'intermission')) {
+      tryAutoActions();
+    }
     updateViewEffects(frozen ? 0 : dt * (ended ? 1 : app.speed));
     updateUI();
     render();
@@ -2748,7 +2937,14 @@
     buildTowerCards();
     resizeCanvas();
     bindEvents();
-    resetGame({ notify: false, focus: false });
+    resetGame({ notify: false, focus: false, preserveRun: RESUME_REQUESTED });
+    if (RESUME_REQUESTED) {
+      if (restoreSavedRun()) {
+        showToast(`已恢复上次战斗 · 下一波是第 ${app.engine.waveIndex + 1} 波`, 'info', 2400);
+      } else {
+        showToast('没有找到可恢复的战斗，已开始新的一局', 'warn', 2400);
+      }
+    }
 
     // 调试 / 自动化测试接口（不参与正常玩法）
     window.__starwatch = {

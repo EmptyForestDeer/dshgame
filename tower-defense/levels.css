@@ -317,6 +317,9 @@ a:focus-visible {
 .level-card.is-endless::before { opacity: 0.4; }
 .level-card.is-endless.has-record .record-state { color: var(--gold); }
 .level-card.is-endless.has-record .record-state::before { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+.level-card.has-save { border-color: rgba(var(--lv-rgb), 0.38); }
+.level-card.has-save .level-cta { color: var(--gold); }
+.level-card.has-save .cta-arrow { border-color: rgba(255, 209, 102, 0.28); background: rgba(255, 209, 102, 0.09); }
 
 .level-card-top {
   display: flex;
@@ -374,6 +377,12 @@ a:focus-visible {
   white-space: nowrap;
 }
 .level-tag.is-empty { visibility: hidden; }
+.level-tag.is-save {
+  border-style: solid;
+  border-color: rgba(var(--lv-rgb), 0.38);
+  background: rgba(var(--lv-rgb), 0.1);
+  color: var(--lv);
+}
 
 .level-thumb-wrap {
   position: relative;
