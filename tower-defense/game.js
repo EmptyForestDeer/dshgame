@@ -66,6 +66,12 @@
     inspector: $('inspector'),
     waveName: $('waveName'),
     wavePreview: $('wavePreview'),
+    blessingOverlay: $('blessingOverlay'),
+    blessingSub: $('blessingSub'),
+    blessingChoices: $('blessingChoices'),
+    blessingPanel: $('blessingPanel'),
+    blessingList: $('blessingList'),
+    blessingCount: $('blessingCount'),
     waveProgressFill: $('waveProgressFill'),
     waveProgress: document.querySelector('.wave-progress'),
     waveStatusText: $('waveStatusText'),
@@ -112,6 +118,7 @@
     endlessBestWave: 0,
     endlessBestScore: 0,
     autoQueue: null,
+    blessingOpen: false,
     lastFrame: performance.now(),
     ui: {
       selectedType: null,
@@ -133,6 +140,7 @@
     bannerTimer: 0,
     inspectorSig: null,
     previewKey: null,
+    blessingSig: null,
     coachText: null,
     cursor: ''
   };
@@ -267,8 +275,10 @@
     app.ui.hover = null;
     view.inspectorSig = null;
     view.previewKey = null;
+    view.blessingSig = null;
     view.coachText = null;
     updateUI(true);
+    if (app.engine.pendingBlessing) openBlessingChoice();
     return true;
   }
 
@@ -798,17 +808,19 @@
 
   function statCells(typeId, stats) {
     const rate = (1 / stats.cooldown).toFixed(2) + '/s';
+    const fmt = v => String(Math.round(v * 10) / 10);
+    const fmtInt = v => String(Math.round(v));
     let label = '特性';
     let value = '单体';
     let tip = '';
     if (typeId === 'frost') {
       label = '减速';
       value = Math.round(stats.slow * 100) + '%';
-      tip = `减速 ${Math.round(stats.slow * 100)}%，持续 ${stats.slowDuration} 秒`;
+      tip = `减速 ${Math.round(stats.slow * 100)}%，持续 ${fmt(stats.slowDuration)} 秒`;
     } else if (typeId === 'cannon') {
       label = '溅射';
-      value = String(stats.splash);
-      tip = `爆炸半径 ${stats.splash} 像素`;
+      value = fmtInt(stats.splash);
+      tip = `爆炸半径 ${fmtInt(stats.splash)} 像素`;
     } else if (typeId === 'tesla') {
       label = '连锁';
       value = `${stats.chains} 目标`;
@@ -819,9 +831,9 @@
       tip = '优先攻击跑在最前面的敌人';
     }
     return [
-      { label: '伤害', value: String(stats.damage), title: '每次攻击的基础伤害' },
-      { label: '射程', value: String(stats.range), title: '可攻击范围（像素）' },
-      { label: '攻速', value: rate, title: `每 ${stats.cooldown} 秒攻击一次` },
+      { label: '伤害', value: fmt(stats.damage), title: '每次攻击的基础伤害' },
+      { label: '射程', value: fmt(stats.range), title: '可攻击范围（像素）' },
+      { label: '攻速', value: rate, title: `每 ${fmt(stats.cooldown)} 秒攻击一次` },
       { label, value, title: tip, special: true }
     ];
   }
@@ -834,16 +846,17 @@
 
   function upgradeDiffText(typeId, cur, next) {
     const parts = [];
-    if (next.damage !== cur.damage) parts.push(`伤害 +${next.damage - cur.damage}`);
-    if (next.range !== cur.range) parts.push(`射程 +${next.range - cur.range}`);
+    const fmt = v => String(Math.round(v * 10) / 10);
+    if (next.damage !== cur.damage) parts.push(`伤害 +${fmt(next.damage - cur.damage)}`);
+    if (next.range !== cur.range) parts.push(`射程 +${fmt(next.range - cur.range)}`);
     const rateDelta = 1 / next.cooldown - 1 / cur.cooldown;
     parts.push(`攻速 +${rateDelta.toFixed(2)}/s`);
     if (typeId === 'frost' && next.slow !== cur.slow) {
       parts.push(`减速 ${Math.round(cur.slow * 100)}%→${Math.round(next.slow * 100)}%`);
-      if (next.slowDuration !== cur.slowDuration) parts.push(`持续 ${next.slowDuration}s`);
-      if ((next.splash || 0) !== (cur.splash || 0)) parts.push(`冰爆 ${cur.splash || 0}→${next.splash}`);
+      if (next.slowDuration !== cur.slowDuration) parts.push(`持续 ${fmt(next.slowDuration)}s`);
+      if ((next.splash || 0) !== (cur.splash || 0)) parts.push(`冰爆 ${fmt(cur.splash || 0)}→${fmt(next.splash)}`);
     }
-    if (typeId === 'cannon' && next.splash !== cur.splash) parts.push(`溅射 ${cur.splash}→${next.splash}`);
+    if (typeId === 'cannon' && next.splash !== cur.splash) parts.push(`溅射 ${fmt(cur.splash)}→${fmt(next.splash)}`);
     if (typeId === 'tesla' && next.chains !== cur.chains) parts.push(`连锁 ${cur.chains}→${next.chains}`);
     return parts.join(' · ');
   }
@@ -856,15 +869,16 @@
 
     let mode = 'idle';
     let sig = 'idle';
+    const blessSig = Object.keys(e.blessings || {}).sort().map(id => id + ':' + e.blessings[id]).join(',');
     if (ui.selectedType) {
       mode = 'build';
       const def = TOWERS[ui.selectedType];
-      sig = `build:${ui.selectedType}:${e.gold >= def.cost}:${e.phase === 'victory' || e.phase === 'defeat'}`;
+      sig = `build:${ui.selectedType}:${e.gold >= def.cost}:${e.phase === 'victory' || e.phase === 'defeat'}:${blessSig}`;
     } else if (tower) {
       mode = 'tower';
       const nextCost = TD.getUpgradeCost(tower.type, tower.level);
       const afford = nextCost != null && e.gold >= nextCost;
-      sig = `tower:${tower.id}:${tower.level}:${afford}:${e.phase === 'victory' || e.phase === 'defeat'}`;
+      sig = `tower:${tower.id}:${tower.level}:${afford}:${e.phase === 'victory' || e.phase === 'defeat'}:${blessSig}`;
     }
     if (!force && sig === view.inspectorSig) return;
     view.inspectorSig = sig;
@@ -872,7 +886,7 @@
     if (mode === 'build') {
       const id = ui.selectedType;
       const def = TOWERS[id];
-      const stats = def.levels[0];
+      const stats = e.getTowerRuntimeStats(id, 1);
       const afford = e.gold >= def.cost;
       const hint = afford
         ? `<div class="place-hint"><span class="pulse-dot"></span>点击地图上发光的草地格位放置<kbd>Esc</kbd>取消</div>`
@@ -892,7 +906,7 @@
 
     if (mode === 'tower') {
       const def = TOWERS[tower.type];
-      const stats = def.levels[tower.level - 1];
+      const stats = e.getTowerRuntimeStats(tower.type, tower.level);
       const nextCost = TD.getUpgradeCost(tower.type, tower.level);
       const refund = TD.getSellValue(tower.type, tower.level);
       const pips = Array.from({ length: MAX_LEVEL }, (_, i) =>
@@ -903,7 +917,7 @@
       if (nextCost == null) {
         note = `<div class="upgrade-note maxed">已升至最高等级 · 守卫之星完全觉醒</div>`;
       } else {
-        const next = def.levels[tower.level];
+        const next = e.getTowerRuntimeStats(tower.type, tower.level + 1);
         const afford = e.gold >= nextCost;
         note = `<div class="upgrade-note"><b>下一级</b> · ${upgradeDiffText(tower.type, stats, next)}</div>`;
         upgradeHtml = `<button class="btn btn-upgrade${afford && !ended ? '' : ' is-short'}" data-action="upgrade" type="button"
@@ -959,6 +973,78 @@
     }).join('');
   }
 
+  function renderBlessings(force) {
+    const e = app.engine;
+    const entries = Object.keys(e.blessings || {}).filter(id => e.blessings[id] > 0);
+    const sig = entries.map(id => id + ':' + e.blessings[id]).join('|');
+    if (!force && sig === view.blessingSig) return;
+    view.blessingSig = sig;
+    if (els.blessingPanel) els.blessingPanel.hidden = entries.length === 0;
+    if (els.blessingCount) els.blessingCount.textContent = entries.length ? `${entries.length} 项` : '';
+    if (els.blessingList) {
+      els.blessingList.innerHTML = entries.map(id => {
+        const b = TD.getBlessing(id);
+        if (!b) return '';
+        const n = e.blessings[id];
+        return `<span class="blessing-chip" style="--bc:${b.color}" title="${b.description}"><i>${b.glyph}</i><span>${b.name}</span>${n > 1 ? `<em>×${n}</em>` : ''}</span>`;
+      }).join('');
+    }
+  }
+
+  function openBlessingChoice() {
+    const e = app.engine;
+    if (!e.pendingBlessing || e.pendingBlessing.length === 0) return;
+    app.blessingOpen = true;
+    app.ui.selectedType = null;
+    app.ui.selectedTowerId = null;
+    app.ui.hover = null;
+    const cleared = Math.max(0, e.wavesCleared - WAVES.length);
+    if (els.blessingSub) els.blessingSub.textContent = `已通过第 ${cleared} 轮无尽试炼 · 选择一项祝福，继续守住星核`;
+    if (els.blessingChoices) {
+      els.blessingChoices.innerHTML = e.pendingBlessing.map(id => {
+        const b = TD.getBlessing(id);
+        if (!b) return '';
+        const stacks = e.blessings[id] || 0;
+        const levelText = stacks > 0 ? `已选 ${stacks} 层 → ${stacks + 1}` : '新祝福';
+        return `<button class="blessing-choice" type="button" data-blessing="${id}" style="--bc:${b.color}" aria-label="${b.name}，${b.description}">
+          <span class="blessing-choice-glyph" aria-hidden="true">${b.glyph}</span>
+          <span class="blessing-choice-copy">
+            <span class="blessing-choice-name">${b.name}<em>${levelText}</em></span>
+            <span class="blessing-choice-desc">${b.description}</span>
+          </span>
+          <span class="blessing-choice-mark" aria-hidden="true">选择</span>
+        </button>`;
+      }).join('');
+    }
+    if (els.blessingOverlay) els.blessingOverlay.classList.remove('hidden');
+    view.inspectorSig = null;
+    updateUI(true);
+    setTimeout(() => {
+      if (app.blessingOpen && els.blessingChoices) {
+        const first = els.blessingChoices.querySelector('button');
+        if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* ignore */ } }
+      }
+    }, 50);
+  }
+
+  function pickBlessing(id) {
+    const e = app.engine;
+    const res = e.chooseBlessing(id);
+    if (!res.ok) return false;
+    app.blessingOpen = false;
+    if (els.blessingOverlay) els.blessingOverlay.classList.add('hidden');
+    processEvents();
+    view.inspectorSig = null;
+    saveRun();
+    updateUI(true);
+    setTimeout(() => {
+      if (!app.blessingOpen && els.waveBtn && !els.waveBtn.disabled) {
+        try { els.waveBtn.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+      }
+    }, 50);
+    return true;
+  }
+
   /* ------------------------------------------------------------------ */
   /* 界面刷新                                                            */
   /* ------------------------------------------------------------------ */
@@ -995,7 +1081,7 @@
     }
 
     // 引导条
-    const showCoach = e.towers.length === 0 && e.phase === 'prep' && !app.paused && !app.confirmOpen && !app.resultShown;
+    const showCoach = e.towers.length === 0 && e.phase === 'prep' && !app.paused && !app.confirmOpen && !app.resultShown && !app.blessingOpen;
     els.coach.classList.toggle('is-hidden', !showCoach);
     let coachText = '选择右侧的防御塔，再点击发光的草地空位建造';
     if (ui.selectedType) coachText = `已选择 ${TOWERS[ui.selectedType].name} · 点击发光的草地格位放置`;
@@ -1006,6 +1092,7 @@
 
     renderInspector(force);
     renderWavePreview(force);
+    renderBlessings(force);
 
     // 波次面板
     setText(els.waveName, e.phase === 'victory' ? '已击退' : (e.getWaveName(e.waveIndex) || ''));
@@ -1055,7 +1142,12 @@
       waveDisabled = true;
       waveActive = true;
     } else if (e.phase === 'intermission') {
-      waveLabel = `提前召唤 · +${e.getEarlyBonus()} 星币`;
+      if (e.pendingBlessing) {
+        waveLabel = '请先选择一项祝福';
+        waveDisabled = true;
+      } else {
+        waveLabel = `提前召唤 · +${e.getEarlyBonus()} 星币`;
+      }
     } else if (e.phase === 'victory') {
       waveLabel = '星域已守卫';
       waveDisabled = true;
@@ -1073,7 +1165,7 @@
     els.confirmOverlay.classList.toggle('hidden', !app.confirmOpen);
     els.pauseBtn.classList.toggle('is-paused', app.paused);
     els.pauseBtn.classList.toggle('is-active', app.paused);
-    els.pauseBtn.disabled = ended || app.confirmOpen;
+    els.pauseBtn.disabled = ended || app.confirmOpen || app.blessingOpen;
     els.pauseBtn.setAttribute('aria-pressed', app.paused ? 'true' : 'false');
     els.pauseBtn.setAttribute('aria-label', app.paused ? '继续游戏' : '暂停游戏');
     els.pauseBtn.title = app.paused ? '继续游戏（空格）' : '暂停（空格）';
@@ -1300,6 +1392,16 @@
             if (record.changedScore) app.newBest = true;
           }
           saveRun();
+          if (app.engine.pendingBlessing) openBlessingChoice();
+          break;
+        }
+        case 'blessingChosen': {
+          const blessing = TD.getBlessing(ev.id);
+          if (blessing) {
+            audio.play('upgrade');
+            announce(`获得祝福：${blessing.name}`);
+            showToast(`获得祝福：${blessing.name} · ${blessing.description}`, 'info', 2400);
+          }
           break;
         }
         case 'victory':
@@ -1421,7 +1523,7 @@
   }
 
   function selectBuildType(typeId) {
-    if (app.confirmOpen) return;
+    if (app.confirmOpen || app.blessingOpen) return;
     const e = app.engine;
     if (e.phase === 'victory' || e.phase === 'defeat') {
       showToast(DENY_MESSAGES.ended, 'warn');
@@ -1438,6 +1540,7 @@
   }
 
   function performUpgrade() {
+    if (app.blessingOpen) return;
     const id = app.ui.selectedTowerId;
     if (!id) {
       showToast('先点击一座已建成的防御塔，再升级', 'warn');
@@ -1453,6 +1556,7 @@
   }
 
   function performSell() {
+    if (app.blessingOpen) return;
     const id = app.ui.selectedTowerId;
     if (!id) {
       showToast('先点击一座已建成的防御塔，再出售', 'warn');
@@ -1470,6 +1574,7 @@
 
   function startNextWave() {
     const e = app.engine;
+    if (app.blessingOpen || e.pendingBlessing) return;
     if (e.phase !== 'prep' && e.phase !== 'intermission') return;
     e.startWave();
     processEvents();
@@ -1477,6 +1582,7 @@
   }
 
   function togglePause(force) {
+    if (app.blessingOpen) return;
     const e = app.engine;
     if (e.phase === 'victory' || e.phase === 'defeat' || app.confirmOpen) return;
     app.paused = force == null ? !app.paused : !!force;
@@ -1502,6 +1608,7 @@
   }
 
   function requestRestart() {
+    if (app.blessingOpen) return;
     const e = app.engine;
     if (e.phase === 'victory' || e.phase === 'defeat' || app.resultShown) {
       resetGame({ notify: true, focus: true });
@@ -1558,6 +1665,7 @@
     app.resultDismissed = false;
     app.newBest = false;
     app.endlessRunRecord = false;
+    app.blessingOpen = false;
     app.ui.selectedType = null;
     app.ui.selectedTowerId = null;
     app.ui.hover = null;
@@ -1569,12 +1677,15 @@
     view.shake = 0;
     view.inspectorSig = null;
     view.previewKey = null;
+    view.blessingSig = null;
     view.coachText = null;
     els.toast.classList.remove('show');
     els.waveBanner.classList.remove('show');
     els.pauseOverlay.classList.add('hidden');
     els.confirmOverlay.classList.add('hidden');
     els.resultOverlay.classList.add('hidden');
+    if (els.blessingOverlay) els.blessingOverlay.classList.add('hidden');
+    if (els.blessingChoices) els.blessingChoices.innerHTML = '';
     app.lastFrame = performance.now();
     if (!o.preserveRun) clearRun();
 
@@ -1610,7 +1721,7 @@
   function handleCanvasTap(x, y) {
     const e = app.engine;
     const ui = app.ui;
-    if (app.confirmOpen) return;
+    if (app.confirmOpen || app.blessingOpen) return;
     if (e.phase === 'victory' || e.phase === 'defeat') return;
 
     const tower = e.towerAtPoint(x, y, 30);
@@ -1650,6 +1761,7 @@
 
   function onKeyDown(ev) {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (app.blessingOpen) return;
     const key = ev.key;
     const targetIsButton = ev.target && ev.target.closest && ev.target.closest('button');
 
@@ -1761,6 +1873,13 @@
     els.dismissResultBtn.addEventListener('click', () => {
       dismissResult();
     });
+    if (els.blessingChoices) {
+      els.blessingChoices.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-blessing]');
+        if (!btn) return;
+        pickBlessing(btn.dataset.blessing);
+      });
+    }
 
     canvas.addEventListener('pointermove', (ev) => {
       app.ui.hover = pointerToWorld(ev);
@@ -1789,7 +1908,7 @@
     window.addEventListener('keydown', () => audio.unlock(), { capture: true, once: true });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !app.paused && !app.confirmOpen && !app.resultShown) {
+      if (document.hidden && !app.paused && !app.confirmOpen && !app.resultShown && !app.blessingOpen) {
         const e = app.engine;
         if (e.phase === 'wave' || e.phase === 'intermission') togglePause(true);
       }
@@ -1974,24 +2093,24 @@
     if (ui.selectedType) {
       if (hover.valid) {
         const def = TOWERS[ui.selectedType];
-        const stats = def.levels[0];
+        const stats = e.getTowerRuntimeStats(ui.selectedType, 1);
         const afford = e.gold >= def.cost;
         drawRange(c, hover.tileDef.x, hover.tileDef.y, stats.range, afford ? def.color : '#ff6b7a', t, 1);
       } else if (hover.tower) {
         const def = TOWERS[hover.tower.type];
-        const stats = TD.getTowerStats(hover.tower.type, hover.tower.level);
+        const stats = e.getTowerRuntimeStats(hover.tower.type, hover.tower.level);
         drawRange(c, hover.tower.x, hover.tower.y, stats.range, def.color, t, 0.35);
       }
     } else if (ui.selectedTowerId) {
       const tower = e.towerById(ui.selectedTowerId);
       if (tower) {
         const def = TOWERS[tower.type];
-        const stats = TD.getTowerStats(tower.type, tower.level);
+        const stats = e.getTowerRuntimeStats(tower.type, tower.level);
         drawRange(c, tower.x, tower.y, stats.range, def.color, t, 1);
       }
     } else if (hover.tower) {
       const def = TOWERS[hover.tower.type];
-      const stats = TD.getTowerStats(hover.tower.type, hover.tower.level);
+      const stats = e.getTowerRuntimeStats(hover.tower.type, hover.tower.level);
       drawRange(c, hover.tower.x, hover.tower.y, stats.range, def.color, t, 0.35);
     }
   }
@@ -2888,7 +3007,7 @@
 
     const e = app.engine;
     const ended = e.phase === 'victory' || e.phase === 'defeat';
-    const frozen = app.paused || app.confirmOpen;
+    const frozen = app.paused || app.confirmOpen || app.blessingOpen;
 
     if (!frozen && !ended) {
       let remaining = dt * app.speed;
@@ -2902,7 +3021,7 @@
     }
 
     processEvents();
-    if (!frozen && !ended && app.autoQueue && app.autoQueue.length &&
+    if (!frozen && !ended && !app.blessingOpen && !e.pendingBlessing && app.autoQueue && app.autoQueue.length &&
         (e.phase === 'prep' || e.phase === 'intermission')) {
       tryAutoActions();
     }

@@ -246,6 +246,30 @@
   const ENEMY_ORDER = ['wisp', 'runner', 'brute', 'shield', 'boss'];
 
   /* ------------------------------------------------------------------ */
+  /* 无尽模式 · 轮回祝福                                                  */
+  /* ------------------------------------------------------------------ */
+
+  const BLESSINGS = [
+    { id: 'arrow_fury', name: '星矢狂热', glyph: '矢', color: '#6ce8c4', maxStacks: 4, description: '星矢塔伤害 +15%' },
+    { id: 'frost_deep', name: '彻骨寒霜', glyph: '寒', color: '#67d7ff', maxStacks: 3, description: '霜晶塔减速效果 +5%' },
+    { id: 'frost_long', name: '寒潮绵延', glyph: '霜', color: '#8bd7ff', maxStacks: 3, description: '霜晶塔减速持续时间 +25%' },
+    { id: 'cannon_blast', name: '烈焰增幅', glyph: '焰', color: '#ff9d5c', maxStacks: 4, description: '烈焰炮伤害 +15%' },
+    { id: 'cannon_radius', name: '爆裂回响', glyph: '爆', color: '#ffbe7a', maxStacks: 3, description: '烈焰炮溅射范围 +20%' },
+    { id: 'tesla_chain', name: '雷网扩张', glyph: '链', color: '#b495ff', maxStacks: 3, description: '雷链塔连锁目标 +1' },
+    { id: 'tesla_might', name: '雷霆增幅', glyph: '雷', color: '#c7a8ff', maxStacks: 4, description: '雷链塔伤害 +15%' },
+    { id: 'tower_range', name: '星域扩张', glyph: '域', color: '#ffd166', maxStacks: 3, description: '所有防御塔射程 +8%' },
+    { id: 'cooldown', name: '疾风装填', glyph: '速', color: '#8af5d6', maxStacks: 3, description: '所有防御塔攻击速度 +8%' },
+    { id: 'bounty', name: '星海赏金', glyph: '财', color: '#ffd166', maxStacks: 3, description: '击杀获得星币与得分 +15%' },
+    { id: 'core_heal', name: '星核回响', glyph: '核', color: '#ffb3c8', maxStacks: 99, description: '立即恢复 2 枚星核（可重复选择）' }
+  ];
+  const BLESSING_BY_ID = Object.create(null);
+  for (const blessing of BLESSINGS) BLESSING_BY_ID[blessing.id] = blessing;
+
+  function getBlessing(id) {
+    return BLESSING_BY_ID[id] || null;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 波次                                                                */
   /* ------------------------------------------------------------------ */
 
@@ -1664,6 +1688,60 @@
       return this.context.getWaveTotal(index);
     }
 
+    getTowerRuntimeStats(typeId, level) {
+      const def = TOWERS[typeId];
+      if (!def) return null;
+      const base = def.levels[Math.max(1, Math.min(MAX_LEVEL, level)) - 1];
+      const stats = Object.assign({}, base);
+      const stacks = id => this.blessings[id] || 0;
+      if (typeId === 'arrow') stats.damage *= 1 + 0.15 * stacks('arrow_fury');
+      if (typeId === 'frost') {
+        stats.slow = Math.min(0.85, (base.slow || 0) + 0.05 * stacks('frost_deep'));
+        stats.slowDuration = (base.slowDuration || 0) * (1 + 0.25 * stacks('frost_long'));
+      }
+      if (typeId === 'cannon') {
+        stats.damage *= 1 + 0.15 * stacks('cannon_blast');
+        stats.splash = (base.splash || 0) * (1 + 0.20 * stacks('cannon_radius'));
+      }
+      if (typeId === 'tesla') {
+        stats.damage *= 1 + 0.15 * stacks('tesla_might');
+        stats.chains = (base.chains || 0) + stacks('tesla_chain');
+      }
+      stats.range = (base.range || 0) * (1 + 0.08 * stacks('tower_range'));
+      stats.cooldown = (base.cooldown || 1) * Math.pow(0.92, stacks('cooldown'));
+      return stats;
+    }
+
+    rollBlessingOffers() {
+      const pool = BLESSINGS.filter(b => (this.blessings[b.id] || 0) < b.maxStacks);
+      if (pool.length === 0) return null;
+      const count = Math.min(3, pool.length);
+      const start = (this.blessingOfferCount * 3) % pool.length;
+      const offers = [];
+      for (let i = 0; i < count; i++) offers.push(pool[(start + i) % pool.length].id);
+      this.blessingOfferCount += 1;
+      return offers;
+    }
+
+    chooseBlessing(id) {
+      if (this.phase !== 'intermission' || !this.pendingBlessing) return { ok: false, reason: 'phase' };
+      if (!this.pendingBlessing.includes(id)) return { ok: false, reason: 'invalid' };
+      const def = BLESSING_BY_ID[id];
+      if (!def) return { ok: false, reason: 'invalid' };
+      const stacks = this.blessings[id] || 0;
+      if (stacks >= def.maxStacks) return { ok: false, reason: 'maxed' };
+      this.blessings[id] = stacks + 1;
+      if (id === 'core_heal') this.lives += 2;
+      this.pendingBlessing = null;
+      this.intermissionTotal = this.context.intermissionTime;
+      this.intermissionLeft = this.context.intermissionTime;
+      this.emit('blessingChosen', {
+        id, stacks: this.blessings[id], lives: this.lives,
+        wavesCleared: this.wavesCleared, waveIndex: this.waveIndex
+      });
+      return { ok: true, id, stacks: this.blessings[id] };
+    }
+
     reset() {
       const ctx = this.context;
       this.gold = ctx.startingGold;
@@ -1691,6 +1769,9 @@
       this.lastClearBonus = 0;
       this.bossKills = 0;
       this.actions = [];
+      this.blessings = {};
+      this.pendingBlessing = null;
+      this.blessingOfferCount = 0;
     }
 
     emit(type, data) {
@@ -1723,6 +1804,9 @@
         nextTowerId: this.nextTowerId,
         nextEnemyId: this.nextEnemyId,
         nextProjectileId: this.nextProjectileId,
+        blessings: Object.assign({}, this.blessings),
+        pendingBlessing: this.pendingBlessing ? this.pendingBlessing.slice() : null,
+        blessingOfferCount: this.blessingOfferCount,
         towers: this.towers.map(t => ({
           id: t.id, type: t.type, level: t.level, tileIndex: t.tileIndex,
           cooldown: t.cooldown, angle: t.angle, invested: t.invested
@@ -1796,6 +1880,35 @@
         }
       }
 
+      const blessings = {};
+      if (state.blessings !== undefined) {
+        if (!state.blessings || typeof state.blessings !== 'object' || Array.isArray(state.blessings)) return false;
+        for (const [id, count] of Object.entries(state.blessings)) {
+          const def = BLESSING_BY_ID[id];
+          if (!def || !Number.isInteger(count) || count < 0 || count > def.maxStacks) return false;
+          if (count > 0) blessings[id] = count;
+        }
+      }
+
+      let pendingBlessing = null;
+      if (state.pendingBlessing !== undefined && state.pendingBlessing !== null) {
+        if (!Array.isArray(state.pendingBlessing) || state.pendingBlessing.length === 0 || state.pendingBlessing.length > 3) return false;
+        if (state.phase !== 'intermission' || this.mode !== 'endless' || state.wavesCleared <= ctx.waves.length) return false;
+        const seen = new Set();
+        for (const id of state.pendingBlessing) {
+          const def = BLESSING_BY_ID[id];
+          if (!def || seen.has(id) || (blessings[id] || 0) >= def.maxStacks) return false;
+          seen.add(id);
+        }
+        pendingBlessing = state.pendingBlessing.slice();
+      }
+
+      let blessingOfferCount = 0;
+      if (state.blessingOfferCount !== undefined) {
+        if (!isNonNegInt(state.blessingOfferCount)) return false;
+        blessingOfferCount = state.blessingOfferCount;
+      }
+
       let intermissionLeft = 0;
       if (state.phase === 'intermission') {
         if (!isFiniteNumber(state.intermissionLeft)) return false;
@@ -1818,6 +1931,9 @@
       this.intermissionLeft = intermissionLeft;
       this.towers = towers;
       this.actions = actions;
+      this.blessings = blessings;
+      this.pendingBlessing = pendingBlessing;
+      this.blessingOfferCount = blessingOfferCount;
       this.nextTowerId = Math.max(isNonNegInt(state.nextTowerId) ? state.nextTowerId : 1, maxTowerId + 1);
       this.nextEnemyId = isNonNegInt(state.nextEnemyId) && state.nextEnemyId > 0 ? state.nextEnemyId : 1;
       this.nextProjectileId = isNonNegInt(state.nextProjectileId) && state.nextProjectileId > 0 ? state.nextProjectileId : 1;
@@ -1827,7 +1943,7 @@
     /* ---------- 玩家操作 ---------- */
 
     getEarlyBonus() {
-      if (this.phase !== 'intermission') return 0;
+      if (this.phase !== 'intermission' || this.pendingBlessing) return 0;
       return this.context.getEarlyBonus(this.intermissionLeft);
     }
 
@@ -1835,6 +1951,7 @@
       if (this.phase !== 'prep' && this.phase !== 'intermission') {
         return { ok: false, reason: 'phase' };
       }
+      if (this.pendingBlessing) return { ok: false, reason: 'blessing' };
       let bonus = 0;
       if (this.phase === 'intermission') {
         bonus = this.getEarlyBonus();
@@ -1844,6 +1961,7 @@
     }
 
     beginWave(bonus) {
+      if (this.pendingBlessing) return { ok: false, reason: 'blessing' };
       const index = this.waveIndex;
       this.phase = 'wave';
       this.waveTime = 0;
@@ -1971,7 +2089,7 @@
       for (const lightning of this.lightnings) lightning.life -= dt;
       this.lightnings = this.lightnings.filter(l => l.life > 0);
 
-      if (this.phase === 'intermission') {
+      if (this.phase === 'intermission' && !this.pendingBlessing) {
         this.intermissionLeft -= dt;
         if (this.intermissionLeft <= 0) {
           this.beginWave(0);
@@ -2093,7 +2211,7 @@
     updateTowers(dt) {
       for (const tower of this.towers) {
         if (tower.cooldown > 0) tower.cooldown = Math.max(0, tower.cooldown - dt);
-        const stats = TOWERS[tower.type].levels[tower.level - 1];
+        const stats = this.getTowerRuntimeStats(tower.type, tower.level);
         const target = this.pickTarget(tower, stats);
         if (!target) continue;
         const want = Math.atan2(target.y - tower.y, target.x - tower.x);
@@ -2248,13 +2366,14 @@
     killEnemy(enemy, meta) {
       if (!enemy.alive) return;
       enemy.alive = false;
-      this.gold += enemy.reward;
-      this.score += enemy.reward;
+      const reward = Math.round(enemy.reward * (1 + 0.15 * (this.blessings.bounty || 0)));
+      this.gold += reward;
+      this.score += reward;
       this.totalKills += 1;
       if (enemy.boss) this.bossKills += 1;
       this.emit('kill', {
         enemyId: enemy.id, enemyType: enemy.type, x: enemy.x, y: enemy.y,
-        radius: enemy.radius, reward: enemy.reward, boss: !!enemy.boss,
+        radius: enemy.radius, reward, boss: !!enemy.boss,
         source: (meta && meta.source) || 'unknown'
       });
     }
@@ -2286,6 +2405,11 @@
         this.intermissionTotal = this.context.intermissionTime;
         this.intermissionLeft = this.context.intermissionTime;
         this.spawnEvents = [];
+        const generated = this.wavesCleared - this.context.waves.length;
+        if (this.mode === 'endless' && generated > 0 && generated % ENDLESS_BOSS_EVERY === 0) {
+          const offers = this.rollBlessingOffers();
+          if (offers) this.pendingBlessing = offers;
+        }
       }
     }
   }
@@ -2295,6 +2419,7 @@
     TOWERS, TOWER_ORDER, ENEMIES, ENEMY_ORDER, WAVES, MAX_LEVEL,
     THEMES, LEVELS, LEVEL_CONTEXTS, DEFAULT_LEVEL_ID, getLevelContext,
     ENDLESS_HP_GROWTH, ENDLESS_COUNT_GROWTH, ENDLESS_BOSS_EVERY, getEndlessWaveData,
+    BLESSINGS, BLESSING_BY_ID, getBlessing,
     STARTING_GOLD, STARTING_LIVES, INTERMISSION_TIME, EARLY_CALL_BONUS_PER_SEC,
     SELL_RATE, CHAIN_RANGE, CHAIN_FALLOFF,
     pointAtDistance, distanceToPath, tileIndexFromPoint, isBuildable,

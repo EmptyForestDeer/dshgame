@@ -55,6 +55,7 @@ function playPlan(levelId, plan, options) {
       lastCleared = e.wavesCleared;
       if (e.phase === 'intermission') {
         tryBuy();
+        if (e.pendingBlessing) e.chooseBlessing(e.pendingBlessing[0]);
         e.startWave();
       }
     }
@@ -496,11 +497,93 @@ test('无尽模式：潮汐浅湾可以越过 14 波继续到更多轮并最终�
   const lastStart = starts[starts.length - 1];
   assert.match(e.getWaveName(lastStart.index), /^无尽试炼/);
   assert.ok(e.bossKills > 1, '无尽阶段还会遇到多个首领');
+  const chosen = e.events.filter(ev => ev.type === 'blessingChosen');
+  assert.ok(chosen.length > 0, '无尽首领轮后应会选择祝福');
+  assert.equal(chosen[0].wavesCleared, 14 + 5);
+  assert.ok(Object.values(e.blessings).some(n => n > 0));
   e.reset();
   assert.equal(e.mode, 'endless');
   assert.equal(e.phase, 'prep');
   assert.equal(e.wavesCleared, 0);
   assert.equal(e.getMaxWaves(), Infinity);
+  assert.deepEqual(e.blessings, {});
+  assert.equal(e.pendingBlessing, null);
+});
+
+test('无尽祝福：选择前暂停倒计时并阻止开波，三选一后恢复', () => {
+  const e = new TD.Engine('tide', { mode: 'endless' });
+  const base = e.context.waves.length;
+  e.phase = 'intermission';
+  e.wavesCleared = base + 5;
+  e.waveIndex = base + 5;
+  e.intermissionLeft = e.context.intermissionTime;
+  const offers = e.rollBlessingOffers();
+  assert.equal(offers.length, 3);
+  assert.equal(new Set(offers).size, 3);
+  assert.ok(offers.every(id => TD.getBlessing(id)));
+  e.pendingBlessing = offers.slice();
+
+  const before = e.intermissionLeft;
+  e.tick(DT);
+  assert.equal(e.intermissionLeft, before);
+  assert.equal(e.getEarlyBonus(), 0);
+  assert.equal(e.startWave().reason, 'blessing');
+  assert.equal(e.chooseBlessing('not-a-blessing').ok, false);
+  assert.deepEqual(e.pendingBlessing, offers);
+
+  const picked = offers[0];
+  const result = e.chooseBlessing(picked);
+  assert.equal(result.ok, true);
+  assert.equal(e.blessings[picked], 1);
+  assert.equal(e.pendingBlessing, null);
+  assert.equal(e.intermissionLeft, e.context.intermissionTime);
+  assert.equal(e.events.at(-1).type, 'blessingChosen');
+  assert.equal(e.events.at(-1).wavesCleared, base + 5);
+  assert.equal(e.startWave().ok, true);
+  assert.equal(e.phase, 'wave');
+  assert.equal(e.chooseBlessing(picked).ok, false);
+});
+
+test('无尽祝福：塔属性、减速、连锁、赏金与星核修复生效', () => {
+  const e = new TD.Engine('tide', { mode: 'endless' });
+  e.blessings = {
+    arrow_fury: 2, frost_deep: 1, frost_long: 1, cannon_blast: 1, cannon_radius: 1,
+    tesla_chain: 1, tesla_might: 1, tower_range: 1, cooldown: 1, bounty: 1
+  };
+  const arrow = e.getTowerRuntimeStats('arrow', 1);
+  const frost = e.getTowerRuntimeStats('frost', 1);
+  const cannon = e.getTowerRuntimeStats('cannon', 1);
+  const tesla = e.getTowerRuntimeStats('tesla', 1);
+  const baseArrow = TD.TOWERS.arrow.levels[0];
+  const baseFrost = TD.TOWERS.frost.levels[0];
+  const baseCannon = TD.TOWERS.cannon.levels[0];
+  const baseTesla = TD.TOWERS.tesla.levels[0];
+  assert.ok(Math.abs(arrow.damage - baseArrow.damage * 1.3) < 1e-9);
+  assert.ok(Math.abs(arrow.range - baseArrow.range * 1.08) < 1e-9);
+  assert.ok(Math.abs(arrow.cooldown - baseArrow.cooldown * 0.92) < 1e-9);
+  assert.ok(frost.slow > baseFrost.slow);
+  assert.ok(frost.slowDuration > baseFrost.slowDuration);
+  assert.ok(cannon.damage > baseCannon.damage);
+  assert.ok(cannon.splash > baseCannon.splash);
+  assert.equal(tesla.chains, baseTesla.chains + 1);
+  assert.ok(tesla.damage > baseTesla.damage);
+  assert.ok(e.getTowerRuntimeStats('freeze', 1) === null);
+
+  e.gold = 0;
+  e.score = 0;
+  e.killEnemy({ alive: true, reward: 100, boss: false, type: 'wisp', x: 0, y: 0, radius: 13 }, { source: 'test' });
+  assert.equal(e.gold, 115);
+  assert.equal(e.score, 115);
+
+  const heal = new TD.Engine('tide', { mode: 'endless' });
+  heal.phase = 'intermission';
+  heal.wavesCleared = heal.context.waves.length + 5;
+  heal.waveIndex = heal.wavesCleared;
+  heal.lives = 5;
+  heal.pendingBlessing = ['core_heal'];
+  assert.equal(heal.chooseBlessing('core_heal').ok, true);
+  assert.equal(heal.lives, 7);
+  assert.equal(heal.blessings.core_heal, 1);
 });
 
 test('引擎会记录建造、升级与出售动作，供下局沿用布防', () => {
@@ -587,4 +670,34 @@ test('存档快照：损坏状态不会覆盖当前对局，无尽波次也可�
   assert.equal(endless.waveIndex, 14);
   assert.equal(endless.getWaveName(endless.waveIndex), '无尽试炼 · 第 1 轮');
   assert.equal(endless.mode, 'endless');
+});
+
+test('存档快照：已选祝福与待选的三选一都会随存档恢复', () => {
+  const e = new TD.Engine('tide', { mode: 'endless' });
+  e.phase = 'intermission';
+  e.wavesCleared = 19;
+  e.waveIndex = 19;
+  e.intermissionLeft = e.context.intermissionTime;
+  e.blessings = { arrow_fury: 2 };
+  e.pendingBlessing = ['tesla_chain', 'cooldown', 'core_heal'];
+  e.blessingOfferCount = 4;
+  const snap = e.exportState();
+
+  const restored = new TD.Engine('tide', { mode: 'endless' });
+  assert.equal(restored.importState(snap), true);
+  assert.deepEqual(restored.exportState(), snap);
+  assert.deepEqual(restored.blessings, { arrow_fury: 2 });
+  assert.deepEqual(restored.pendingBlessing, ['tesla_chain', 'cooldown', 'core_heal']);
+  assert.equal(restored.blessingOfferCount, 4);
+  assert.equal(restored.getTowerRuntimeStats('arrow', 1).damage, e.getTowerRuntimeStats('arrow', 1).damage);
+  assert.equal(restored.startWave().reason, 'blessing');
+  assert.equal(restored.chooseBlessing('cooldown').ok, true);
+  assert.equal(restored.blessings.cooldown, 1);
+  assert.equal(restored.pendingBlessing, null);
+  assert.ok(restored.getTowerRuntimeStats('arrow', 1).cooldown < e.getTowerRuntimeStats('arrow', 1).cooldown);
+  assert.equal(restored.startWave().ok, true);
+
+  const bad = new TD.Engine('tide', { mode: 'endless' });
+  assert.equal(bad.importState({ ...snap, blessings: { not_a_blessing: 1 } }), false);
+  assert.equal(bad.importState({ ...snap, pendingBlessing: ['cooldown', 'cooldown'] }), false);
 });

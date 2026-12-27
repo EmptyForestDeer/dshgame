@@ -7,6 +7,7 @@
 - 四种防御塔、三级升级、六套主题与六位不同的最终首领
 - 本机保存每张地图的战役最高分、通关状态与无尽纪录
 - 自动存档与「继续战斗」；结算后可「沿用上局布防」一键重建上局防线
+- 无尽模式每 5 轮首领后三选一「轮回祝福」：11 种可叠层加成，每局走向不同
 
 ![星野守卫 · 关卡选择](tower-defense/select-preview.png)
 
@@ -38,6 +39,7 @@ tower-defense/
 ├── package.json
 ├── favicon.svg
 ├── preview.png
+├── blessing-preview.png
 ├── select-preview.png
 └── endless-preview.png
 ```
