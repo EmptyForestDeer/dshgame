@@ -586,6 +586,71 @@ test('无尽祝福：塔属性、减速、连锁、赏金与星核修复生效',
   assert.equal(heal.blessings.core_heal, 1);
 });
 
+test('无尽敌人词缀：六张地图按轮次轮换，事件携带词缀', () => {
+  assert.equal(TD.ENEMY_AFFIXES.length, 6);
+  assert.equal(new Set(TD.ENEMY_AFFIXES.map(a => a.id)).size, 6);
+  assert.ok(TD.ENEMY_AFFIXES.every(a => TD.getAffix(a.id) === a));
+  assert.equal(TD.getAffix('not-an-affix'), null);
+  for (const ctx of TD.LEVEL_CONTEXTS) {
+    const e = new TD.Engine(ctx, { mode: 'endless' });
+    const base = ctx.waves.length;
+    assert.equal(e.getWaveAffix(0), null);
+    assert.equal(e.getWaveAffix(base - 1), null);
+    const expected = ['swift', 'armored', 'regen', 'warded', 'coldblood', 'frenzy', 'swift'];
+    expected.forEach((id, i) => assert.equal(e.getWaveAffix(base + i), id));
+    for (const ev of e.getWaveEvents(base)) assert.equal(ev.affix, 'swift');
+    assert.ok(e.getWaveEvents(base + 4).some(ev => ev.type === 'boss' && ev.affix === 'coldblood'));
+    assert.equal(e.getWaveEvents(0).some(ev => 'affix' in ev && ev.affix), false);
+  }
+});
+
+test('无尽敌人词缀：疾行、坚甲、再生、星盾、冰抗与狂怒效果生效', () => {
+  const baseWisp = new TD.Engine('tide').context.enemies.wisp;
+
+  const swift = new TD.Engine('tide', { mode: 'endless' });
+  swift.spawnEnemy({ type: 'wisp', hp: 1000, affix: 'swift' });
+  const swiftEnemy = swift.enemies[0];
+  assert.ok(Math.abs(swiftEnemy.speed - baseWisp.speed * 1.18) < 1e-9);
+  assert.equal(swiftEnemy.affix, 'swift');
+
+  const armored = new TD.Engine('tide', { mode: 'endless' });
+  armored.spawnEnemy({ type: 'wisp', hp: 1000, affix: 'armored' });
+  const armoredEnemy = armored.enemies[0];
+  assert.equal(armoredEnemy.armor, baseWisp.armor + 3);
+  armored.applyDamage(armoredEnemy, 100);
+  assert.equal(armoredEnemy.hp, 1000 - (100 - (baseWisp.armor + 3)));
+
+  const regen = new TD.Engine('tide', { mode: 'endless' });
+  regen.spawnEnemy({ type: 'wisp', hp: 50, affix: 'regen' });
+  const regenEnemy = regen.enemies[0];
+  regenEnemy.maxHp = 100;
+  regen.updateEnemies(1);
+  assert.ok(Math.abs(regenEnemy.hp - 52) < 1e-9);
+
+  const warded = new TD.Engine('tide', { mode: 'endless' });
+  warded.spawnEnemy({ type: 'wisp', hp: 1000, affix: 'warded' });
+  const wardedEnemy = warded.enemies[0];
+  warded.applyDamage(wardedEnemy, 100);
+  assert.equal(wardedEnemy.hp, 1000 - Math.round(100 * 0.85));
+
+  const cold = new TD.Engine('tide', { mode: 'endless' });
+  cold.spawnEnemy({ type: 'wisp', hp: 100, affix: 'coldblood' });
+  const coldEnemy = cold.enemies[0];
+  cold.applySlow(coldEnemy, 0.4, 1.5);
+  assert.equal(coldEnemy.slowPct, 0.2);
+
+  const frenzy = new TD.Engine('tide', { mode: 'endless' });
+  frenzy.spawnEnemy({ type: 'wisp', hp: 40, affix: 'frenzy' });
+  const frenzyEnemy = frenzy.enemies[0];
+  frenzyEnemy.maxHp = 100;
+  frenzy.updateEnemies(0.1);
+  assert.ok(Math.abs(frenzyEnemy.dist - baseWisp.speed * 1.3 * 0.1) < 1e-9);
+  frenzyEnemy.hp = 60;
+  frenzyEnemy.dist = 0;
+  frenzy.updateEnemies(0.1);
+  assert.ok(Math.abs(frenzyEnemy.dist - baseWisp.speed * 0.1) < 1e-9);
+});
+
 test('引擎会记录建造、升级与出售动作，供下局沿用布防', () => {
   const e = new TD.Engine('tide');
   e.gold = 1000;

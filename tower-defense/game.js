@@ -966,7 +966,11 @@
     view.previewKey = key;
     const e = app.engine;
     const preview = e.getWavePreview(e.waveIndex);
-    els.wavePreview.innerHTML = preview.map((item) => {
+    const affix = TD.getAffix(e.getWaveAffix(e.waveIndex) || '');
+    const affixChip = affix
+      ? `<span class="affix-chip" style="--ac:${affix.color}" title="${affix.description}"><i aria-hidden="true">${affix.glyph}</i><b>${affix.name}</b></span>`
+      : '';
+    els.wavePreview.innerHTML = affixChip + preview.map((item) => {
       const def = ENEMIES[item.type];
       return `<span class="enemy-chip${item.type === 'boss' ? ' is-boss' : ''}" style="--ec:${def.color}" title="${def.name}：${def.description}">
         <i></i>${def.name}<b>×${item.count}</b></span>`;
@@ -1375,9 +1379,11 @@
           audio.play('waveStart');
           const extra = ev.bonus ? ` · 提前召唤 +${ev.bonus} 星币` : '';
           const waveName = app.engine.getWaveName(ev.index) || '';
-          showWaveBanner(`第 ${ev.index + 1} 波 · ${waveName}`,
-            previewSummary(ev.index) + extra);
-          announce(`第 ${ev.index + 1} 波，${waveName} 来袭`);
+          const affix = TD.getAffix(app.engine.getWaveAffix(ev.index) || '');
+          const affixNote = affix ? `词缀「${affix.name}」· ${affix.description} · ` : '';
+          showWaveBanner(`第 ${ev.index + 1} 波 · ${waveName}${affix ? ' · ' + affix.name : ''}`,
+            affixNote + previewSummary(ev.index) + extra);
+          announce(`第 ${ev.index + 1} 波，${waveName}${affix ? '，词缀 ' + affix.name : ''} 来袭`);
           break;
         }
         case 'waveClear': {
@@ -2631,6 +2637,28 @@
       c.restore();
 
       drawEnemyHealthBar(c, enemy);
+
+      if (enemy.affix) {
+        const affix = TD.getAffix(enemy.affix);
+        if (affix) {
+          const ax = enemy.x - r - 2;
+          const ay = enemy.y - r - 2 + bob;
+          c.save();
+          c.fillStyle = 'rgba(4,12,18,0.82)';
+          c.beginPath();
+          c.arc(ax, ay, 7.5, 0, TAU);
+          c.fill();
+          c.strokeStyle = affix.color;
+          c.lineWidth = 1;
+          c.stroke();
+          c.fillStyle = affix.color;
+          c.font = '700 9px "Microsoft YaHei UI", sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText(affix.glyph, ax, ay + 0.5);
+          c.restore();
+        }
+      }
 
       if (slowed) {
         // 被减速的敌人头侧有一枚小小的冰晶

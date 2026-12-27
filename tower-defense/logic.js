@@ -270,6 +270,25 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* 无尽模式 · 敌人词缀                                                  */
+  /* ------------------------------------------------------------------ */
+
+  const ENEMY_AFFIXES = [
+    { id: 'swift', name: '疾行', glyph: '疾', color: '#7fe8ff', description: '敌人移动速度 +18%' },
+    { id: 'armored', name: '坚甲', glyph: '甲', color: '#ffd166', description: '敌人护甲 +3' },
+    { id: 'regen', name: '再生', glyph: '生', color: '#8cf0a8', description: '敌人每秒恢复 2% 最大生命' },
+    { id: 'warded', name: '星盾', glyph: '盾', color: '#b495ff', description: '敌人受到伤害减免 15%' },
+    { id: 'coldblood', name: '冰抗', glyph: '冰', color: '#8bd7ff', description: '减速效果减半' },
+    { id: 'frenzy', name: '狂怒', glyph: '怒', color: '#ff8a8a', description: '生命低于 50% 时移动速度 +30%' }
+  ];
+  const ENEMY_AFFIX_BY_ID = Object.create(null);
+  for (const affix of ENEMY_AFFIXES) ENEMY_AFFIX_BY_ID[affix.id] = affix;
+
+  function getAffix(id) {
+    return ENEMY_AFFIX_BY_ID[id] || null;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 波次                                                                */
   /* ------------------------------------------------------------------ */
 
@@ -1546,7 +1565,8 @@
         events: ctx.getWaveEvents(waveIndex),
         preview,
         total: ctx.getWaveTotal(waveIndex),
-        isBoss: preview.some(item => item.type === 'boss')
+        isBoss: preview.some(item => item.type === 'boss'),
+        affix: null
       };
     }
 
@@ -1563,6 +1583,7 @@
     const pool = ctx.waves.slice(poolStart, Math.max(poolStart + 1, baseLen - 1));
     const template = pool[cycle % pool.length] || ctx.waves[baseLen - 1];
     const isBoss = (cycle + 1) % ENDLESS_BOSS_EVERY === 0;
+    const affix = ENEMY_AFFIXES[cycle % ENEMY_AFFIXES.length].id;
     const countScale = 1 + cycle * ENDLESS_COUNT_GROWTH;
     const groups = [];
 
@@ -1587,7 +1608,8 @@
         events.push({
           time: group.delay + i * group.interval,
           type: group.type,
-          hp: Math.round(def.hp * hpMul)
+          hp: Math.round(def.hp * hpMul),
+          affix
         });
       }
     }
@@ -1599,6 +1621,7 @@
       preview,
       total: preview.reduce((sum, item) => sum + item.count, 0),
       isBoss,
+      affix,
       hpMul
     };
     cache.set(waveIndex, data);
@@ -1686,6 +1709,11 @@
     getWaveTotal(index) {
       if (this.mode === 'endless') return getEndlessWaveData(this.context, index).total;
       return this.context.getWaveTotal(index);
+    }
+
+    getWaveAffix(index) {
+      if (this.mode !== 'endless') return null;
+      return getEndlessWaveData(this.context, index).affix || null;
     }
 
     getTowerRuntimeStats(typeId, level) {
@@ -2124,17 +2152,23 @@
       const def = this.context.enemies[event.type];
       if (!def) return;
       const start = this.context.pointAtDistance(0);
+      const affix = event.affix || null;
+      let speed = def.speed;
+      let armor = def.armor;
+      if (affix === 'swift') speed *= 1.18;
+      if (affix === 'armored') armor += 3;
       const enemy = {
         id: this.nextEnemyId++,
         type: event.type,
         hp: event.hp,
         maxHp: event.hp,
-        speed: def.speed,
+        speed,
         reward: def.reward,
         life: def.life,
         radius: def.radius,
-        armor: def.armor,
+        armor,
         boss: !!def.boss,
+        affix,
         dist: 0,
         x: start.x,
         y: start.y,
@@ -2158,7 +2192,12 @@
           enemy.slowUntil = 0;
         }
         const slow = this.time < enemy.slowUntil ? enemy.slowPct : 0;
-        enemy.dist += enemy.speed * (1 - slow) * dt;
+        if (enemy.affix === 'regen' && enemy.hp < enemy.maxHp) {
+          enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.maxHp * 0.02 * dt);
+        }
+        let speed = enemy.speed;
+        if (enemy.affix === 'frenzy' && enemy.hp < enemy.maxHp * 0.5) speed *= 1.3;
+        enemy.dist += speed * (1 - slow) * dt;
         if (enemy.dist >= this.context.pathLength) {
           this.leakEnemy(enemy);
           continue;
@@ -2339,6 +2378,7 @@
 
     applySlow(enemy, pct, duration) {
       if (!enemy.alive) return;
+      if (enemy.affix === 'coldblood') pct *= 0.5;
       if (this.time >= enemy.slowUntil || pct >= enemy.slowPct) {
         enemy.slowPct = pct;
         enemy.slowUntil = this.time + duration;
@@ -2349,7 +2389,8 @@
 
     applyDamage(enemy, amount, meta) {
       if (!enemy.alive) return 0;
-      const damage = Math.max(1, Math.round(amount - (enemy.armor || 0)));
+      const reduced = enemy.affix === 'warded' ? amount * 0.85 : amount;
+      const damage = Math.max(1, Math.round(reduced - (enemy.armor || 0)));
       enemy.hp -= damage;
       enemy.flash = 0.1;
       this.emit('hit', {
@@ -2420,6 +2461,7 @@
     THEMES, LEVELS, LEVEL_CONTEXTS, DEFAULT_LEVEL_ID, getLevelContext,
     ENDLESS_HP_GROWTH, ENDLESS_COUNT_GROWTH, ENDLESS_BOSS_EVERY, getEndlessWaveData,
     BLESSINGS, BLESSING_BY_ID, getBlessing,
+    ENEMY_AFFIXES, ENEMY_AFFIX_BY_ID, getAffix,
     STARTING_GOLD, STARTING_LIVES, INTERMISSION_TIME, EARLY_CALL_BONUS_PER_SEC,
     SELL_RATE, CHAIN_RANGE, CHAIN_FALLOFF,
     pointAtDistance, distanceToPath, tileIndexFromPoint, isBuildable,
