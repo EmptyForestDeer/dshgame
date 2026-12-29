@@ -3,6 +3,20 @@
   "version": "1.3.0",
   "private": true,
   "description": "星野守卫 · 零依赖 Canvas 塔防小游戏",
+  "license": "MIT",
+  "author": "EmptyForestDeer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EmptyForestDeer/dshgame.git"
+  },
+  "homepage": "https://github.com/EmptyForestDeer/dshgame#readme",
+  "keywords": [
+    "tower-defense",
+    "canvas",
+    "browser-game",
+    "javascript",
+    "html5"
+  ],
   "scripts": {
     "test": "node --test tests/logic.test.cjs",
     "balance": "node tools/balance-report.cjs"

@@ -55,3 +55,27 @@ npm test
 # 平衡基线报告
 npm run balance
 ```
+
+## 开源许可
+
+本项目采用 [MIT License](LICENSE) 开源：你可以自由使用、复制、修改、合并、发布、分发、再授权和/或销售本软件的副本，只需保留版权声明和许可声明。
+
+## 引用本项目
+
+如果这个项目对你的研究、文章或其他作品有帮助，欢迎引用：
+
+- 在 GitHub 仓库页面点击 **Cite this repository**（由 [`CITATION.cff`](CITATION.cff) 提供），可导出 APA、BibTeX 等格式。
+- 或直接使用 BibTeX：
+
+```bibtex
+@misc{EmptyForestDeer_dshgame_2026,
+  author       = {EmptyForestDeer},
+  title        = {星野守卫 · 塔防 (Starwatch TD)},
+  year         = {2026},
+  version      = {1.3.0},
+  url          = {https://github.com/EmptyForestDeer/dshgame},
+  note         = {MIT License}
+}
+```
+
+本仓库已开启为 GitHub 模板仓库：其他开发者可以点击 **Use this template** 创建自己的副本，也可以直接 **Fork**。使用 `tower-defense/logic.js` 等纯规则模块时，请保留项目的版权与许可声明。
